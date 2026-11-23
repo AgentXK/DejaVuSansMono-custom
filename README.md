@@ -1,6 +1,6 @@
 # DejaVuSansMono-custom
 
-基于 DejaVu Sans Mono 2.37 的定制等宽字体。本仓库只保留最新的 **v0.4**，包含 Regular、Oblique、Bold 和 Bold Oblique 四种样式。
+基于 DejaVu Sans Mono 2.37 的定制等宽字体。当前版本为 **v0.5**，包含 Regular、Oblique、Bold 和 Bold Oblique 四种样式。
 
 ![四种字体样式和 Powerline 实际渲染](DejaVuSansMono-Comparison.png)
 
@@ -8,7 +8,7 @@
 
 在 [`fonts/`](fonts/) 下载 [TTC 字体集合](fonts/DejaVuSansMono.ttc)，或按需安装单独的 TTF：[Regular](fonts/DejaVuSansMono.ttf)、[Oblique](fonts/DejaVuSansMono-Oblique.ttf)、[Bold](fonts/DejaVuSansMono-Bold.ttf)、[Bold Oblique](fonts/DejaVuSansMono-BoldOblique.ttf)。
 
-TTC 包含全部四种样式，任选一种安装方式即可。字体家族名仍为 `DejaVu Sans Mono`，版本字段为 `Version 2.37; Modified revision 0.4`。如果已安装同名原版，建议先停用该版本，安装后重新打开终端或编辑器。
+TTC 包含全部四种样式，任选一种安装方式即可。字体家族名仍为 `DejaVu Sans Mono`，版本字段为 `Version 2.37; Modified revision 0.5`。如果已安装同名字体，建议先停用旧版，安装后重新打开终端或编辑器。
 
 ## 字形调整
 
@@ -17,13 +17,13 @@ TTC 包含全部四种样式，任选一种安装方式即可。字体家族名�
 - 将星号 `*` 等比放大 15%，方括号 `[`、`]` 的横臂各延长 160 个设计单位。
 - 默认 `hhea` 行高由 2384 增至 2576 个设计单位（约 8%）；应用自己的行高设置可以覆盖该值。
 - 增加 20 个单格 Powerline 字符（`U+E0A0–U+E0A3`、`U+E0B0–U+E0BF`），四种样式均使用直立图形。
-- `~` 沿用上游原轮廓；保留各样式原有字符集，ASCII 字宽仍为 `1233 / 2048 em`。
+- `~`（U+007E）使用 Monotional 3.0 对应样式的轮廓。来源字体的 Regular 与 Italic 相同、Bold 与 Bold Italic 相同，因此四款共用两套轮廓。其他字形与 v0.4 一致，ASCII 字宽仍为 `1233 / 2048 em`。
 
 可查看[波浪线对照](DejaVuSansMono-Preview.png)，或用 [Powerline 测试文本](powerline-test.txt)检查终端里的实际显示。
 
 ## 从源码构建
 
-使用 Python 3.12。仓库已包含 `upstream/` 下的四款原版 TTF 和选取的 Powerline 源轮廓，字体构建不依赖系统安装的字体。
+使用 Python 3.12。`upstream/` 已包含四款原版 TTF、选取的 Powerline 源轮廓及提取的 [`~` 轮廓](upstream/Tilde-Source.json)，不需要另外下载 Monotional 或安装系统字体。
 
 ```sh
 python3.12 -m venv .fontenv
@@ -45,5 +45,8 @@ CFF 转换不会保留原版逐点 TrueType hint 指令。最终字体只在 `+`
 
 ## 来源与许可
 
-- [DejaVu Fonts](https://dejavu-fonts.github.io/)：原版与衍生轮廓许可见 [`LICENSE.txt`](LICENSE.txt)。这是独立修改版，与上游项目无隶属关系。
+`fonts/` 中的 v0.5 字体以 [SIL Open Font License 1.1](OFL.txt) 分发。保留以下来源组件的版权和许可声明：
+
+- [DejaVu Fonts](https://dejavu-fonts.github.io/)：原版字体许可见 [`LICENSE.txt`](LICENSE.txt)。这是独立修改版，与上游项目无隶属关系。
+- [Monotional 3.0](https://github.com/regularhunter/monotional-font)：仅提取 ASCII `~` 轮廓，原始版权与许可见 [`OFL.txt`](OFL.txt)，来源版本与 SHA-256 见 [`upstream/Tilde-Source.json`](upstream/Tilde-Source.json)。
 - [Powerline](https://github.com/powerline/powerline) 与 [Powerline Extra Symbols](https://github.com/ryanoasis/powerline-extra-symbols)：图形许可见 [`LICENSE-Powerline.txt`](LICENSE-Powerline.txt) 和 [`LICENSE-Powerline-Extra.txt`](LICENSE-Powerline-Extra.txt)，来源和校验和见 [`upstream/Powerline-Selected-Glyphs.json`](upstream/Powerline-Selected-Glyphs.json)。

@@ -1,0 +1,59 @@
+{
+  "codepoint": "U+007E",
+  "units_per_em": 2048,
+  "advance": 1233,
+  "source": {
+    "family": "Monotional",
+    "version": "3.0",
+    "commit": "4e8ee8355aacff252a0c2453b33c699675f5c4d0",
+    "archive_url": "https://media.githubusercontent.com/media/regularhunter/monotional-font/4e8ee8355aacff252a0c2453b33c699675f5c4d0/fonts/ttf/Monotional_v3.0.zip",
+    "archive_sha256": "bf855f44f7bc9121b32273500925f2f4921c9479c442481310b470f4ba2b47bf",
+    "license": "OFL-1.1; see OFL.txt"
+  },
+  "styles": {
+    "DejaVuSansMono.ttf": {
+      "source_file": "Monotional.ttf",
+      "source_sha256": "8d9ec205cce7cded91d555cc6a956f206a17c6e9e4cbf0566747275c36488ae7",
+      "outline": "regular"
+    },
+    "DejaVuSansMono-Oblique.ttf": {
+      "source_file": "Monotional-Italic.ttf",
+      "source_sha256": "9e897057e2ce91f9e504743ce9b075b05ee0c6c1b62c4976964fc7c1d6d5d421",
+      "outline": "regular"
+    },
+    "DejaVuSansMono-Bold.ttf": {
+      "source_file": "Monotional-Bold.ttf",
+      "source_sha256": "0a44b07c31e4000d88b76e15c79a81d2b4339076b59228abf6086c40d8c545da",
+      "outline": "bold"
+    },
+    "DejaVuSansMono-BoldOblique.ttf": {
+      "source_file": "Monotional-BoldItalic.ttf",
+      "source_sha256": "c42d609a890fef425257441ee8b77e89c7a01586d7d22e3d4c593ae2d67291a3",
+      "outline": "bold"
+    }
+  },
+  "outlines": {
+    "regular": {
+      "coordinates": [
+        [421, 806], [499, 806], [607, 744], [649, 704], [691, 663], [730, 632],
+        [769, 600], [817, 600], [881, 600], [931, 651], [981, 701], [1021, 775],
+        [1154, 701], [1125, 643], [1081, 582], [1038, 522], [975, 482], [911, 441],
+        [821, 441], [749, 441], [696, 472], [642, 503], [599, 543], [556, 584],
+        [515, 615], [474, 647], [425, 647], [358, 647], [310, 597], [261, 547],
+        [221, 473], [88, 544], [119, 604], [161, 665], [204, 726], [330, 806]
+      ],
+      "flags": [1, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 0],
+      "end_points": [35]
+    },
+    "bold": {
+      "coordinates": [
+        [416, 867], [492, 867], [605, 805], [694, 722], [778, 661], [824, 661],
+        [883, 661], [966, 744], [1007, 822], [1190, 740], [1124, 597], [954, 414],
+        [816, 414], [742, 414], [629, 476], [539, 559], [454, 620], [408, 620],
+        [348, 620], [265, 534], [225, 460], [42, 541], [84, 628], [188, 776], [323, 867]
+      ],
+      "flags": [1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0],
+      "end_points": [24]
+    }
+  }
+}

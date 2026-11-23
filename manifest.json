@@ -1,33 +1,37 @@
 {
-  "revision": "0.4",
+  "revision": "0.5",
   "files": {
     "DejaVuSansMono-Comparison.png": {
-      "size_bytes": 100129,
-      "sha256": "ba3c23a1b44ecb3b91b0c06e07fbeb906535ab904af411f2421ca684b5d65feb"
+      "size_bytes": 99158,
+      "sha256": "e9220e9f869482b110590da892f845589a6e99b3bee1b3cae5ecb09d08fe60c2"
     },
     "DejaVuSansMono-Preview.png": {
-      "size_bytes": 53760,
-      "sha256": "a0921076dfbc1b696f5fb42eb9b1fe75192c4ac611a51c7ef9ac1ebd8f495b5f"
+      "size_bytes": 61592,
+      "sha256": "daa21e7288033f51fbb54f81fe0aaf6e5752b09bf79a8f89386b97f8e125046e"
+    },
+    "OFL.txt": {
+      "size_bytes": 4607,
+      "sha256": "a8d39720ec88dfe40b872e0fbfec9349a4ba5131798ff3dff07d49a96c18161c"
     },
     "fonts/DejaVuSansMono-Bold.ttf": {
-      "size_bytes": 468608,
-      "sha256": "ae4178031d249f346cbdce922e32aa8e47e613aeee062414f9d04dea34005913"
+      "size_bytes": 483796,
+      "sha256": "003f8c4a18f8e0b1737882d6a3dcd5f78199d693577725a2153dad5a7b3e52b5"
     },
     "fonts/DejaVuSansMono-BoldOblique.ttf": {
-      "size_bytes": 371840,
-      "sha256": "105bf64d179da79368948b99cb02749335a4c7a7e846726a928d5b8b7cdc9042"
+      "size_bytes": 387028,
+      "sha256": "da3327fcb721ec4d60ec09fe49ea8a6571b2447aadf76efc42890820dafc8117"
     },
     "fonts/DejaVuSansMono-Oblique.ttf": {
-      "size_bytes": 370548,
-      "sha256": "cdbf532f1a6bd6ceaed5af008d9953e8e79995a9533dee14ee854f7a5ffa0ab3"
+      "size_bytes": 385740,
+      "sha256": "43680cfac580ce1ce63a185eaf5bcec25474cf38c3c5808055c3081cf803fabe"
     },
     "fonts/DejaVuSansMono.ttc": {
-      "size_bytes": 1689232,
-      "sha256": "e425c8ebcd79be35bac0dcbb2e5f2700dc959572fa404526add2eb41f69f4d21"
+      "size_bytes": 1749992,
+      "sha256": "5e0bb990bccbe67f44be18cf583585c5f56880a069310b2778783bc96a73317e"
     },
     "fonts/DejaVuSansMono.ttf": {
-      "size_bytes": 478292,
-      "sha256": "829f53681592ebbe65bb1f6acb4204ed2564764c702833a0eb1054fd00af210c"
+      "size_bytes": 493484,
+      "sha256": "704e739fed3f5f4f599a20d7702b7bfdbe4936ae97d10856104a2e02074c3d07"
     },
     "upstream/DejaVuSansMono-Bold.ttf": {
       "size_bytes": 334268,
@@ -48,6 +52,10 @@
     "upstream/Powerline-Selected-Glyphs.json": {
       "size_bytes": 22387,
       "sha256": "af40cc5cd69ffcdb5473c5f4e3d43485a7eef3c507cea015b5cc85593a8976d0"
+    },
+    "upstream/Tilde-Source.json": {
+      "size_bytes": 2530,
+      "sha256": "da1428f986e8a9f5cb4d398b1b32eb5eceb009a67791b12cf721adf6fd56e41d"
     }
   }
 }

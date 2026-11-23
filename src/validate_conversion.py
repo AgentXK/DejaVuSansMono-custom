@@ -288,14 +288,13 @@ def validate_font(root,filename):
     differences.sort(key=lambda r:r['max_bbox_delta_units'],reverse=True)
     maximum=differences[0]['max_bbox_delta_units'] if differences else 0
     check(maximum<=2.0,f'Conversion geometry bounds differ by up to {maximum:.4f} units (>2).')
-    # validate_fonts.py already checks that the master tilde matches upstream exactly.
-    # Check it separately here so the preserved glyph has stricter conversion limits.
+    # The master matches the donor; use a stricter conversion limit for the tilde.
     tilde=master.getBestCmap()[ord('~')]
     master_tilde_bounds,final_tilde_bounds=mb[tilde],fb.get(tilde)
     tilde_delta=(max(abs(a-b) for a,b in zip(master_tilde_bounds,final_tilde_bounds))
                  if final_tilde_bounds is not None else None)
     check(tilde_delta is not None and tilde_delta<=1.0,
-          f'Final tilde bounds differ from the original by {tilde_delta} units (>1).')
+          f'Final tilde bounds differ from the master by {tilde_delta} units (>1).')
     check(master['hmtx'][tilde]==final['hmtx'].metrics.get(tilde),
           'Conversion changed the tilde advance or sidebearing.')
     rendered=[]

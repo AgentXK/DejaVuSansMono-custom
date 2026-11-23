@@ -5,6 +5,9 @@ Family name retained at user request: DejaVu Sans Mono
 Upstream project: https://dejavu-fonts.github.io/
 Upstream license: https://dejavu-fonts.github.io/License.html
 
+The notices below apply to the upstream DejaVu source material. The combined
+v0.5 fonts are distributed under the SIL Open Font License 1.1; see OFL.txt.
+
 The original font copyright, trademark and permission notices are retained
 in the font name tables and reproduced below. This is an independent
 customization and is not endorsed by the upstream authors.

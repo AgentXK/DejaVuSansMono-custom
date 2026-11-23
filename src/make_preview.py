@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the restored upstream tilde and the final v0.4 font family.
+"""Render the replaced tilde and the final font family.
 
 This script reads final font binaries only. It never changes glyph geometry
 or reuses images from previous revisions. Large comparisons are unhinted;
@@ -13,6 +13,7 @@ from pathlib import Path
 
 from fontTools.ttLib import TTCollection
 from PIL import Image, ImageDraw
+from font_revision import REVISION, VERSION_NAME
 
 from preview_helpers import (
     ACCENT, INK, MUTED, PAPER, RULE, POWERLINE, STYLES,
@@ -24,27 +25,25 @@ from preview_helpers import (
 ROOT = Path(__file__).resolve().parents[1]
 PREVIEW_SIZE = (1200, 700)
 COMPARISON_SIZE = (1200, 960)
-LARGE_SIZE = 480
+LARGE_SIZE = 260
 
 
 def render_preview(root: Path, target: Path) -> None:
     image = Image.new('RGB', PREVIEW_SIZE, PAPER)
     draw = ImageDraw.Draw(image)
     left, right = 60, 660
-    label(draw, 60, 30, 'Original tilde restored', 32, INK, True)
-    label(draw, 60, 80, 'DejaVu Sans Mono / v0.4 / the original, smaller curve', 17)
+    label(draw, 60, 30, 'New ASCII tilde', 32, INK, True)
+    label(draw, 60, 80, f'DejaVu Sans Mono / v{REVISION} / tilde from Monotional 3.0', 17)
     label(draw, left, 132, 'UPSTREAM / ORIGINAL', 15, MUTED, True)
-    label(draw, right, 132, 'FINAL / v0.4', 15, ACCENT, True)
+    label(draw, right, 132, f'FINAL / v{REVISION}', 15, ACCENT, True)
     draw.line((60, 166, 1140, 166), fill=RULE, width=1)
     draw.line((600, 182, 600, 446), fill=RULE, width=1)
 
-    for style, filename, top, baseline in (
-        ('REGULAR', 'DejaVuSansMono.ttf', 187, 400),
-        ('BOLD', 'DejaVuSansMono-Bold.ttf', 319, 532),
-    ):
+    for index, (style, filename) in enumerate(STYLES):
+        top = 181 + index * 67
         for column, folder in ((left, root / 'upstream'), (right, root / 'fonts')):
-            label(draw, column, top, style, 13, MUTED, True)
-            outline_text(image, folder / filename, (column + 105, baseline),
+            label(draw, column, top + 20, style, 13, MUTED, True)
+            outline_text(image, folder / filename, (column + 160, top + 111),
                          '~', LARGE_SIZE, INK)
     draw.line((60, 457, 1140, 457), fill=RULE, width=1)
 
@@ -62,7 +61,7 @@ def render_preview(root: Path, target: Path) -> None:
             actual_text(draw, folder / filename, (column + 83, baseline), sample, size)
     draw.line((60, 663, 1140, 663), fill=RULE, width=1)
     label(draw, 60, 677,
-          'Large: 480 px, no hinting. Small: native font rendering. No image scaling or substitute shapes.', 12)
+          f'Large: {LARGE_SIZE} px, no hinting. Small: native rendering. No scaling or substitute shapes.', 12)
     image.save(target, optimize=True)
 
 
@@ -70,10 +69,10 @@ def render_comparison(root: Path, target: Path, afdko_version: str) -> None:
     image = Image.new('RGB', COMPARISON_SIZE, PAPER)
     draw = ImageDraw.Draw(image)
     regular = root / 'fonts' / 'DejaVuSansMono.ttf'
-    label(draw, 60, 30, 'DEJAVU SANS MONO / v0.4', 14, ACCENT, True)
+    label(draw, 60, 30, f'DEJAVU SANS MONO / v{REVISION}', 14, ACCENT, True)
     label(draw, 60, 67, 'Current family and Powerline', 32, INK, True)
     label(draw, 60, 117,
-          f'Original tilde restored / AFDKO {afdko_version} / four TTF styles + TTC', 17)
+          f'New ASCII tilde / AFDKO {afdko_version} / four TTF styles + TTC', 17)
     draw.line((60, 153, 1140, 153), fill=RULE, width=1)
 
     label(draw, 60, 178, 'FINAL FONT FILES / FOUR STYLES', 14, ACCENT, True)
@@ -98,7 +97,7 @@ def render_comparison(root: Path, target: Path, afdko_version: str) -> None:
                     rounded=rounded, sloped=sloped)
     draw.line((60, 911, 1140, 911), fill=RULE, width=1)
     label(draw, 60, 928,
-          'All samples use final v0.4 font files. Status-line colour blocks are backgrounds, not substitute glyphs.', 12)
+          f'All samples use final v{REVISION} fonts. Status-line colour blocks are backgrounds, not substitute glyphs.', 12)
     image.save(target, optimize=True)
 
 
@@ -116,8 +115,8 @@ def main() -> None:
         original_path = root / 'upstream' / filename
         info = describe_font(final_path)
         original_info = describe_font(original_path)
-        if 'revision 0.4' not in info['version'].lower():
-            raise RuntimeError(f'Wait for final v0.4 fonts before rendering: {final_path}')
+        if info['version'] != VERSION_NAME:
+            raise RuntimeError(f'Expected final v{REVISION} font: {final_path}')
         if info['powerline_count'] != len(POWERLINE):
             raise RuntimeError(f'Final Powerline set is incomplete: {final_path}')
         final.append({'display_style': style, 'file': str(final_path.relative_to(root)), **info})
@@ -136,9 +135,9 @@ def main() -> None:
     }
     collection.close()
     if collection_info['face_count'] != 4 or not all(
-        'revision 0.4' in version.lower() for version in collection_info['versions']
+        version == VERSION_NAME for version in collection_info['versions']
     ):
-        raise RuntimeError('Wait for the final v0.4 TTC before rendering.')
+        raise RuntimeError(f'Expected final v{REVISION} TTC.')
 
     outputs = []
     for name, size, renderer in (
@@ -158,15 +157,15 @@ def main() -> None:
         raise RuntimeError('The TTC changed during rendering; regenerate the images.')
 
     report = {
-        'revision': '0.4',
-        'purpose': 'Show restoration of the upstream original tilde; no new stylization.',
+        'revision': REVISION,
+        'purpose': 'Compare the imported Monotional 3.0 tilde with the original DejaVu tilde.',
         'comparison_baseline': 'upstream DejaVu Sans Mono 2.37',
         'afdko_version': afdko_version,
         'upstream_fonts': upstream,
         'final_fonts': final,
         'ttc': collection_info,
         'large_comparison': {
-            'glyph': '~', 'styles': ['Regular', 'Bold'], 'size_px': LARGE_SIZE,
+            'glyph': '~', 'styles': [style for style, _ in STYLES], 'size_px': LARGE_SIZE,
             'equal_size_and_baseline': True, 'equal_colour_and_pixel_phase': True,
             'load_flags': ['FT_LOAD_NO_HINTING', 'FT_LOAD_NO_AUTOHINT',
                            'FT_LOAD_NO_BITMAP', 'FT_LOAD_RENDER'],

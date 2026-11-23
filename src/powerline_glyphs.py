@@ -73,7 +73,7 @@ def _bounds(commands):
     return pen.bounds
 
 
-def _append_notice(font,name_id,addition):
+def append_notice(font,name_id,addition):
     table=font['name']
     existing=[n for n in table.names if n.nameID==name_id]
     if existing:
@@ -103,8 +103,8 @@ def _add_licenses(font):
         'Original Powerline symbols:\n'+original+'\n\n'
         'Powerline Extra Symbols:\n'+extra
     )
-    _append_notice(font,0,copyright_notice)
-    _append_notice(font,13,license_notice)
+    append_notice(font,0,copyright_notice)
+    append_notice(font,13,license_notice)
 
 
 def add_powerline(font,bold=False):

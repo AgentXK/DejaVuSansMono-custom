@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Build the design masters for a reproducible DejaVu Sans Mono 2.37 customization.
 
-Only underscore, hyphen, asterisk, bracketleft and bracketright are
-redesigned; twenty documented Powerline symbols are added. The original
-DejaVu asciitilde is retained without wave or terminal modifications.
+The underscore, hyphen, asterisk and square brackets are redesigned;
+asciitilde uses the Monotional outline. Twenty Powerline symbols are added.
 Original component bases are retained as unencoded glyphs so related symbols
 keep their original effective outlines and instructions. Vertical metrics gain
 96 units of space above and below, for about eight percent extra line height.
@@ -12,22 +11,24 @@ roundtrip does not retain these masters' original TrueType hint programs.
 """
 from __future__ import annotations
 import argparse
+from array import array
 import copy
 import hashlib
 import json
 from pathlib import Path
 from fontTools.misc.roundTools import otRound
 from fontTools.ttLib import TTFont
-from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
+from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphCoordinates
 from fontTools.ttLib.tables.ttProgram import Program
+from font_revision import FONT_REVISION, REVISION, VERSION_NAME
 from underscore_hint import preserve_gridfit_and_minimum_design_thickness
 from hyphen_hint import match_plus_hyphen_program
-from powerline_glyphs import add_powerline
+from powerline_glyphs import add_powerline, append_notice
 
 ROOT=Path(__file__).resolve().parents[1]
 FAMILY='DejaVu Sans Mono'
-# Keep the earlier component-protection aliases and glyph order, including
-# asciitilde.original, so restoring ~ does not perturb existing layout tables.
+# Preserve component bases so standalone glyph changes cannot propagate to composites.
+TILDE_SOURCE=Path('upstream/Tilde-Source.json')
 TRACKED_GLYPHS={'underscore','hyphen','asterisk','bracketleft','bracketright','asciitilde'}
 STYLES=[
     ('Regular','DejaVuSansMono.ttf',False),
@@ -43,7 +44,7 @@ PARAMETERS={
     'asterisk_scale':1.15,
     'bracket_arm_extension':160,
     'hyphen_center_on_plus_crossbar':True,
-    'tilde_source':'unmodified upstream DejaVu Sans Mono 2.37',
+    'tilde_source':TILDE_SOURCE.as_posix(),
     'vertical_padding_above':96,
     'vertical_padding_below':96,
 }
@@ -100,22 +101,49 @@ def describe_glyph(font,name):
         'instructions_bytes':len(g.program.getBytecode()) if hasattr(g,'program') else 0}
 
 
-def label_revision(font,style):
+def replace_tilde(font, filename, source):
+    style=source['styles'][filename]
+    outline=source['outlines'][style['outline']]
+    name=font.getBestCmap()[0x7E]
+    advance=font['hmtx'][name][0]
+    if (font['head'].unitsPerEm,advance)!=(source['units_per_em'],source['advance']):
+        raise ValueError('The tilde source must match the DejaVu UPM and advance.')
+    glyph=Glyph()
+    glyph.coordinates=GlyphCoordinates(outline['coordinates'])
+    glyph.flags=array('B',outline['flags'])
+    glyph.endPtsOfContours=outline['end_points']
+    glyph.numberOfContours=len(glyph.endPtsOfContours)
+    glyph.program=Program()
+    glyph.program.fromBytecode(b'')
+    font['glyf'][name]=glyph
+    glyph.recalcBounds(font['glyf'])
+    font['hmtx'][name]=(advance,glyph.xMin)
+    return style
+
+
+def label_revision(font):
     # The user explicitly requested the original family and filenames.
     # Keep every original naming ID except version and descriptive revision text.
     values={
-        5:'Version 2.37; Modified revision 0.4',
-        10:'DejaVu Sans Mono 2.37 modification 0.4: original upstream tilde restored, heavier underscore, longer hyphen aligned with plus, 15 percent larger asterisk, longer square-bracket arms, approximately 8 percent more default line height, 20 Powerline symbols. Final TrueType fonts are generated through CFF OTF and AFDKO otf2ttf.',
+        5:VERSION_NAME,
+        10:f'DejaVu Sans Mono 2.37 modification {REVISION}: ASCII tilde from Monotional 3.0, heavier underscore, longer hyphen aligned with plus, 15 percent larger asterisk, longer square-bracket arms, approximately 8 percent more default line height, 20 Powerline symbols. Final TrueType fonts are generated through CFF OTF and AFDKO otf2ttf.',
     }
     table=font['name']
     table.names=[n for n in table.names if n.nameID not in values]
     for name_id,value in values.items():
         table.setName(value,name_id,3,1,0x409)
         table.setName(value,name_id,1,0,0)
-    font['head'].fontRevision=2.374
+    font['head'].fontRevision=float(FONT_REVISION)
 
 
-def customize(source,style,bold):
+def add_tilde_license(font, ofl):
+    donor_copyright=ofl.split('\n\n',1)[0]
+    append_notice(font,0,'ASCII tilde (U+007E) from Monotional 3.0:\n'+donor_copyright)
+    append_notice(font,13,'LICENSE FOR THIS COMBINED FONT: SIL OPEN FONT LICENSE 1.1\n'
+                  'Source-component notices are preserved above.\n\n'+ofl)
+
+
+def customize(source,style,bold,tilde_source,ofl):
     font=TTFont(source,recalcTimestamp=False)
     if font['head'].unitsPerEm!=2048:raise ValueError('Expected DejaVu Sans Mono 2.37 with 2048 UPM')
     original_metrics=metrics(font)
@@ -152,8 +180,8 @@ def customize(source,style,bold):
     set_coords(font,'hyphen',aligned)
     glyf['hyphen'].program=match_plus_hyphen_program(font)
 
-    # ~ : leave the upstream glyph, its metrics and its master instructions
-    # entirely untouched, as explicitly requested for revision 0.4.
+    # ~ : copy the matching donor outline, but not its font-specific instructions.
+    tilde=replace_tilde(font,source.name,tilde_source)
 
     # * : uniform enlargement around the original visual centre, with no shear.
     g=glyf['asterisk']
@@ -193,23 +221,21 @@ def customize(source,style,bold):
     font['OS/2'].usWinAscent+=pad_above
     font['OS/2'].usWinDescent+=pad_below
     powerline=add_powerline(font,bold=bold)
-    label_revision(font,style)
+    label_revision(font)
+    add_tilde_license(font,ofl)
     font['head'].modified=3878236803
     font.recalcTimestamp=False
     target=ROOT/'build'/'masters'/source.name
     target.parent.mkdir(parents=True,exist_ok=True)
     font.save(target)
     after={name:describe_glyph(font,name) for name in sorted(TRACKED_GLYPHS)}
-    assert after['asciitilde']==before['asciitilde']
     result={'style':style,'source':source.name,'source_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),
         'file':str(target.relative_to(ROOT)),'output_sha256':hashlib.sha256(target.read_bytes()).hexdigest(),
         'size_bytes':target.stat().st_size,'metrics_before':original_metrics,'metrics_after':metrics(font),
         'glyphs_before':before,'glyphs_after':after,'preserved_component_bases':redirects,
         'character_count':len(font.getBestCmap()),'glyph_count':len(font.getGlyphOrder()),
         'powerline':powerline,
-        'tilde_restoration':{'source':'upstream/'+source.name,'glyph':'asciitilde',
-            'method':'Retain the original upstream glyph without applying wave or terminal transformations',
-            'master_geometry_metrics_and_instructions_retained':True}}
+        'tilde':{'data':TILDE_SOURCE.as_posix(),**tilde}}
     font.close()
     return result
 
@@ -221,13 +247,15 @@ def main():
     sources=args.source_dir
     if not (sources/'DejaVuSansMono.ttf').exists():
         sources=Path('/usr/share/fonts/truetype/dejavu')
+    tilde_source=json.loads((ROOT/TILDE_SOURCE).read_text(encoding='utf-8'))
+    ofl=(ROOT/'OFL.txt').read_text(encoding='utf-8').strip()
     result=[]
     for style,filename,bold in STYLES:
-        item=customize(sources/filename,style,bold)
+        item=customize(sources/filename,style,bold,tilde_source,ofl)
         result.append(item)
         print(json.dumps({'style':style,'file':item['file'],'bytes':item['size_bytes'],'metrics':item['metrics_after']}))
     (ROOT/'qa').mkdir(exist_ok=True)
-    report={'family':FAMILY,'custom_version':'0.4','base_version':'DejaVu 2.37',
+    report={'family':FAMILY,'custom_version':REVISION,'base_version':'DejaVu 2.37',
         'parameters':PARAMETERS,'styles':result}
     (ROOT/'qa'/'changes.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 

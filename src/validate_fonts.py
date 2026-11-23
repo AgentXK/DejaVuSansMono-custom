@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Independently validate the narrowly modified DejaVu Sans Mono family.
 
-Only U+002A, U+002D, U+005B, U+005D and U+005F may change their
+Only U+002A, U+002D, U+005B, U+005D, U+005F and U+007E may change their
 effective outlines. Existing composite users of those outlines must retain
 their old effective shapes by referencing unencoded preserved copies. Twenty
 documented Powerline codepoints may be added. Line metrics intentionally grow
 by approximately eight percent relative to the unmodified upstream fonts.
-U+007E is restored exactly to upstream, including its original TrueType program.
+U+007E must match the extracted Monotional points, without donor hinting.
 """
 from __future__ import annotations
 
@@ -22,10 +22,11 @@ import sys
 import freetype
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFont
+from font_revision import VERSION_NAME
 
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGET_CHARACTERS = '_-*[]'
+TARGET_CHARACTERS = '_-*[]~'
 FAMILY = 'DejaVu Sans Mono'
 POWERLINE_UTILITIES = tuple(range(0xE0A0, 0xE0A4))
 POWERLINE_SEPARATORS = tuple(range(0xE0B0, 0xE0C0))
@@ -217,7 +218,7 @@ def validate_style(root, source_root, row, font_dir):
                     preserved_dependent_glyphs.append(glyph_name)
 
     check(set(changed_outlines) == targets,
-          f'Effective outline changes are not exactly the five targets: {changed_outlines}')
+          f'Effective outline changes are not exactly the six targets: {changed_outlines}')
     check(not (set(changed_programs) - targets),
           f'Hint programs changed outside target glyphs: {sorted(set(changed_programs) - targets)}')
     check(not changed_advances, f'Advance widths changed: {changed_advances}')
@@ -245,6 +246,7 @@ def validate_style(root, source_root, row, font_dir):
     family, style = name(changed, 1), name(changed, 2)
     check(family == FAMILY, f'Unexpected family: {family!r}')
     check(style in accepted_styles, f'Unexpected style: {style!r}')
+    check(name(changed, 5) == VERSION_NAME, 'Unexpected font version.')
     names_preserved = preserved_name_records(original) == preserved_name_records(changed)
     check(names_preserved, 'Original font name records changed outside revision fields and appended legal notices.')
     name_identity_ids = (1, 2, 3, 4, 6, 16, 17, 18)
@@ -268,6 +270,8 @@ def validate_style(root, source_root, row, font_dir):
               f'Original license/copyright prefix in nameID {license_id} was removed or edited.')
     for license_id in (7, 14):
         check(name(original, license_id) == name(changed, license_id), f'Original license/copyright nameID {license_id} changed.')
+    check((root/'OFL.txt').read_text(encoding='utf-8').strip() in (name(changed, 13) or ''),
+          'The combined font is missing the OFL notice.')
 
     # Real rasterization uses the font's original global interpreter and the
     # new local programs. This verifies loadability, not CoreText/DirectWrite.
@@ -354,21 +358,19 @@ def validate_style(root, source_root, row, font_dir):
         design_alignment = {'plus_axis_y':plus_axis,'hyphen_axis_y':hyphen_axis,
                             'absolute_error_units':abs(plus_axis-hyphen_axis)}
 
-    old_tilde_name, new_tilde_name = ocmap[ord('~')], ncmap[ord('~')]
-    old_tilde, new_tilde = original['glyf'][old_tilde_name], changed['glyf'][new_tilde_name]
-    restored_tilde = {
-        'glyph': new_tilde_name,
-        'coordinates_endpoints_and_flags_identical': outline(original,old_tilde_name) == outline(changed,new_tilde_name),
-        'contour_count_identical': old_tilde.numberOfContours == new_tilde.numberOfContours,
-        'original_hint_program_identical': programs(original,old_tilde_name) == programs(changed,new_tilde_name),
-        'horizontal_metrics_identical': original['hmtx'][old_tilde_name] == changed['hmtx'][new_tilde_name],
-        'upstream_bbox': bounds(original,old_tilde_name),
-        'restored_bbox': bounds(changed,new_tilde_name),
-        'restored_instruction_bytes': len(programs(changed,new_tilde_name)),
-    }
-    for property_name in ('coordinates_endpoints_and_flags_identical','contour_count_identical',
-                          'original_hint_program_identical','horizontal_metrics_identical'):
-        check(restored_tilde[property_name], f'Original upstream tilde restoration failed: {property_name}.')
+    tilde_source = json.loads((root/'upstream'/'Tilde-Source.json').read_text(encoding='utf-8'))
+    tilde_style = tilde_source['styles'][source_name]
+    donor = tilde_source['outlines'][tilde_style['outline']]
+    tilde_name = ncmap[ord('~')]
+    matches_donor = outline(changed, tilde_name) == (
+        tuple(map(tuple, donor['coordinates'])),
+        tuple(donor['end_points']),
+        tuple(donor['flags']),
+    )
+    check(matches_donor, 'Tilde points, endpoints or flags differ from the extracted donor.')
+    check(not programs(changed, tilde_name), 'The replacement tilde must not carry TrueType hints.')
+    check(changed['hmtx'][tilde_name][0] == tilde_source['advance'],
+          'The replacement tilde does not have the donor advance.')
 
     powerline_results = []
     for cp in POWERLINE_CODEPOINTS:
@@ -410,7 +412,7 @@ def validate_style(root, source_root, row, font_dir):
         'target_glyphs': character_results, 'runtime_rendering': rendering,
         'underscore_rasterization': underscore_rasterization,
         'operator_design_alignment': design_alignment,'operator_raster_alignment':operator_alignment,
-        'restored_upstream_tilde': restored_tilde,
+        'tilde': {**tilde_style, 'master_matches_donor_outline': matches_donor},
         'powerline':powerline_results,
         'checksum_ok': checksum_ok(target),
         'errors': errors, 'warnings': warnings,
@@ -459,7 +461,7 @@ def main():
     data = {
         'passed': passed, 'family': FAMILY,
         'artifact_role':'Design masters before the requested CFF/AFDKO conversion. These checks do not claim that final converted fonts retain original TrueType hints.',
-        'scope': 'Five modified original glyph outlines, 20 Powerline characters, and approximately 8% larger default line height; upstream tilde coordinates, hints and metrics restored exactly; all other non-target outlines and original advances preserved.',
+        'scope': 'Six modified original glyph outlines including the imported tilde, 20 Powerline characters, and approximately 8% larger default line height; non-target outlines and original advances preserved.',
         'rendering_environment': 'FreeType / Pillow; does not exercise CoreText or DirectWrite.',
         'files': results, 'family_errors': family_errors,
     }

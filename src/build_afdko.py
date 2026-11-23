@@ -20,6 +20,7 @@ from fontTools.pens.reverseContourPen import ReverseContourPen
 from fontTools.pens.t2CharStringPen import T2CharStringPen
 from fontTools.ttLib import TTFont, TTCollection
 from finalize_rendering import finalize_rendering
+from font_revision import FONT_REVISION, VERSION_NAME
 
 ROOT=Path(__file__).resolve().parents[1]
 FILES=(
@@ -63,7 +64,7 @@ def to_cff(master,target):
         'FullName':name(font,4),
         'FamilyName':name(font,1),
         'Weight':name(font,2),
-        'version':'2.374',
+        'version':FONT_REVISION,
         'Notice':name(font,0),
         'ItalicAngle':font['post'].italicAngle,
         'isFixedPitch':bool(font['post'].isFixedPitch),
@@ -122,7 +123,7 @@ def main():
     for output in generated:
         with TTFont(output,recalcTimestamp=False) as font:
             assert font.sfntVersion=='\x00\x01\x00\x00' and 'glyf' in font and 'CFF ' not in font
-            assert 'Modified revision 0.4' in name(font,5)
+            assert name(font,5)==VERSION_NAME
     raw_outputs=[{'file':str(path.relative_to(ROOT)),'sha256':digest(path),
         'size_bytes':path.stat().st_size} for path in generated]
     destination=ROOT/'fonts'
