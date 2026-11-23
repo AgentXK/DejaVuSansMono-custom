@@ -1,0 +1,28 @@
+DejaVu Sans Mono — modified revision 0.4
+
+Operators and programming symbols
+
+  + - + - + - + -
+  a + b - c - step
+  ~ ~~ ~~~ ~/src ~/project
+  __name__  value_name  [index]  [[nested]]  *args  **kwargs
+
+Powerline utility icons
+
+  U+E0A0    branch
+  U+E0A1    line number
+  U+E0A2    read-only padlock
+  U+E0A3    column number
+
+Powerline separators
+
+  U+E0B0    U+E0B1    U+E0B2    U+E0B3  
+  U+E0B4    U+E0B5    U+E0B6    U+E0B7  
+  U+E0B8    U+E0B9    U+E0BA    U+E0BB  
+  U+E0BC    U+E0BD    U+E0BE    U+E0BF  
+
+   main  ~/project   12  8   RO
+
+  ABCDEFGHIJKLMNOPQRSTUVWXYZ
+  abcdefghijklmnopqrstuvwxyz
+  0123456789 !@#$%^&*()_+-=[]{}|;:'",.<>/?\`~

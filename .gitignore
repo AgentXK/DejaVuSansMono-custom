@@ -1,0 +1,8 @@
+/.DS_Store
+/.fontenv/
+/.afdko/
+/.venv/
+/build/
+/qa/
+__pycache__/
+*.py[cod]

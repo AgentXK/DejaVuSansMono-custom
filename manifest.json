@@ -1,0 +1,53 @@
+{
+  "revision": "0.4",
+  "files": {
+    "DejaVuSansMono-Comparison.png": {
+      "size_bytes": 100129,
+      "sha256": "ba3c23a1b44ecb3b91b0c06e07fbeb906535ab904af411f2421ca684b5d65feb"
+    },
+    "DejaVuSansMono-Preview.png": {
+      "size_bytes": 53760,
+      "sha256": "a0921076dfbc1b696f5fb42eb9b1fe75192c4ac611a51c7ef9ac1ebd8f495b5f"
+    },
+    "fonts/DejaVuSansMono-Bold.ttf": {
+      "size_bytes": 468608,
+      "sha256": "ae4178031d249f346cbdce922e32aa8e47e613aeee062414f9d04dea34005913"
+    },
+    "fonts/DejaVuSansMono-BoldOblique.ttf": {
+      "size_bytes": 371840,
+      "sha256": "105bf64d179da79368948b99cb02749335a4c7a7e846726a928d5b8b7cdc9042"
+    },
+    "fonts/DejaVuSansMono-Oblique.ttf": {
+      "size_bytes": 370548,
+      "sha256": "cdbf532f1a6bd6ceaed5af008d9953e8e79995a9533dee14ee854f7a5ffa0ab3"
+    },
+    "fonts/DejaVuSansMono.ttc": {
+      "size_bytes": 1689232,
+      "sha256": "e425c8ebcd79be35bac0dcbb2e5f2700dc959572fa404526add2eb41f69f4d21"
+    },
+    "fonts/DejaVuSansMono.ttf": {
+      "size_bytes": 478292,
+      "sha256": "829f53681592ebbe65bb1f6acb4204ed2564764c702833a0eb1054fd00af210c"
+    },
+    "upstream/DejaVuSansMono-Bold.ttf": {
+      "size_bytes": 334268,
+      "sha256": "0d3c03d1b667192f91223660a3163325cf83132662fe4d9f7d6e596bf7a995c2"
+    },
+    "upstream/DejaVuSansMono-BoldOblique.ttf": {
+      "size_bytes": 254960,
+      "sha256": "2084995adab143b149258f5944b7f863804796b753014526bd7f7915b1b20770"
+    },
+    "upstream/DejaVuSansMono-Oblique.ttf": {
+      "size_bytes": 253448,
+      "sha256": "710323dd803666c37988df68e736c233d96efdf5c770c8ee28f4c4f4b84fb32d"
+    },
+    "upstream/DejaVuSansMono.ttf": {
+      "size_bytes": 343140,
+      "sha256": "54bf827eb99404e8f430c330ad30f063334f637eba0109b6a18d4f566a8e9dd8"
+    },
+    "upstream/Powerline-Selected-Glyphs.json": {
+      "size_bytes": 22387,
+      "sha256": "af40cc5cd69ffcdb5473c5f4e3d43485a7eef3c507cea015b5cc85593a8976d0"
+    }
+  }
+}
