@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Independently validate the narrowly modified DejaVu Sans Mono family.
 
-Only U+002A, U+002D, U+005B, U+005D, U+005F and U+007E may change their
+Only the six custom ASCII symbols and seven prompt frame characters may change their
 effective outlines. Existing composite users of those outlines must retain
 their old effective shapes by referencing unencoded preserved copies. Twenty
 documented Powerline codepoints may be added. Line metrics intentionally grow
@@ -27,6 +27,7 @@ from font_revision import VERSION_NAME
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET_CHARACTERS = '_-*[]~'
+FRAME_CHARACTERS = '╭╮╰╯│├┤'
 FAMILY = 'DejaVu Sans Mono'
 POWERLINE_UTILITIES = tuple(range(0xE0A0, 0xE0A4))
 POWERLINE_SEPARATORS = tuple(range(0xE0B0, 0xE0C0))
@@ -162,7 +163,7 @@ def validate_style(root, source_root, row, font_dir):
     original = TTFont(source, checkChecksums=2, lazy=False)
     changed = TTFont(target, checkChecksums=2, lazy=False)
     ocmap, ncmap = original.getBestCmap(), changed.getBestCmap()
-    targets = {ocmap[ord(c)] for c in TARGET_CHARACTERS}
+    targets = {ocmap[ord(c)] for c in TARGET_CHARACTERS + FRAME_CHARACTERS}
     original_order = original.getGlyphOrder()
     changed_order = changed.getGlyphOrder()
     original_names = set(original_order)
@@ -218,7 +219,7 @@ def validate_style(root, source_root, row, font_dir):
                     preserved_dependent_glyphs.append(glyph_name)
 
     check(set(changed_outlines) == targets,
-          f'Effective outline changes are not exactly the six targets: {changed_outlines}')
+          f'Unexpected set of changed outlines: {changed_outlines}')
     check(not (set(changed_programs) - targets),
           f'Hint programs changed outside target glyphs: {sorted(set(changed_programs) - targets)}')
     check(not changed_advances, f'Advance widths changed: {changed_advances}')
@@ -242,6 +243,19 @@ def validate_style(root, source_root, row, font_dir):
           f'Default hhea line-height increase is not approximately 8%: {increase:.4%}')
     check(new_metrics['hhea'][0] > 0 and new_metrics['hhea'][1] < 0, 'Invalid hhea ascent/descent.')
     check(new_metrics['typo'][0] > 0 and new_metrics['typo'][1] < 0, 'Invalid typo ascent/descent.')
+    for char in FRAME_CHARACTERS:
+        gn = ncmap[ord(char)]
+        old_points, ends, flags = outline(original, gn)
+        top, bottom, _ = new_metrics['hhea']
+        expected = []
+        for x, y in old_points:
+            if y == -512 and char in '╭╮│├┤':
+                y = bottom - 96
+            elif y == 1921 and char in '╰╯│├┤':
+                y = top + 96
+            expected.append((x, y))
+        check(outline(changed, gn) == (tuple(expected), ends, flags),
+              f'Unexpected prompt frame geometry: {char}')
 
     family, style = name(changed, 1), name(changed, 2)
     check(family == FAMILY, f'Unexpected family: {family!r}')
@@ -461,7 +475,7 @@ def main():
     data = {
         'passed': passed, 'family': FAMILY,
         'artifact_role':'Design masters before the requested CFF/AFDKO conversion. These checks do not claim that final converted fonts retain original TrueType hints.',
-        'scope': 'Six modified original glyph outlines including the imported tilde, 20 Powerline characters, and approximately 8% larger default line height; non-target outlines and original advances preserved.',
+        'scope': 'Six ASCII symbols, seven prompt frame glyphs, 20 Powerline characters and approximately 8% larger default line height; non-target outlines and original advances preserved.',
         'rendering_environment': 'FreeType / Pillow; does not exercise CoreText or DirectWrite.',
         'files': results, 'family_errors': family_errors,
     }

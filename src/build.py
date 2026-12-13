@@ -47,6 +47,7 @@ PARAMETERS={
     'tilde_source':TILDE_SOURCE.as_posix(),
     'vertical_padding_above':96,
     'vertical_padding_below':96,
+    'frame_overlap_per_edge':96,
 }
 
 
@@ -119,6 +120,25 @@ def replace_tilde(font, filename, source):
     glyph.recalcBounds(font['glyf'])
     font['hmtx'][name]=(advance,glyph.xMin)
     return style
+
+
+def extend_prompt_frame(font):
+    """Move only the open vertical ends; leave corners and horizontal strokes intact."""
+    cmap=font.getBestCmap()
+    margin=PARAMETERS['frame_overlap_per_edge']
+    top=font['hhea'].ascent+margin
+    bottom=font['hhea'].descent-margin
+    for char in '╭╮╰╯│├┤':
+        name=cmap[ord(char)]
+        glyph=font['glyf'][name]
+        edges={}
+        if char in '╭╮│├┤':
+            edges[glyph.yMin]=bottom
+        if char in '╰╯│├┤':
+            edges[glyph.yMax]=top
+        set_coords(font,name,[(x,edges.get(y,y)) for x,y in glyph.coordinates])
+        glyph.program=Program()
+        glyph.program.fromBytecode(b'')
 
 
 def label_revision(font):
@@ -220,6 +240,7 @@ def customize(source,style,bold,tilde_source,ofl):
     font['OS/2'].sTypoDescender-=pad_below
     font['OS/2'].usWinAscent+=pad_above
     font['OS/2'].usWinDescent+=pad_below
+    extend_prompt_frame(font)
     powerline=add_powerline(font,bold=bold)
     label_revision(font)
     add_tilde_license(font,ofl)

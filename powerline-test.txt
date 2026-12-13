@@ -1,4 +1,12 @@
-DejaVu Sans Mono — modified revision 0.4
+DejaVu Sans Mono — modified revision 0.6
+
+╭─ ~ 
+╰─
+
+╭────╮
+├────┤
+│    │
+╰────╯
 
 Operators and programming symbols
 
