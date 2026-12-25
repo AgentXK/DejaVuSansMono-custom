@@ -88,8 +88,8 @@ def append_notice(font,name_id,addition):
 
 
 def _add_licenses(font):
-    original=(ROOT/'LICENSE-Powerline.txt').read_text(encoding='utf-8').strip()
-    extra=(ROOT/'LICENSE-Powerline-Extra.txt').read_text(encoding='utf-8').strip()
+    original=(ROOT/'upstream'/'LICENSE-Powerline.txt').read_text(encoding='utf-8').strip()
+    extra=(ROOT/'upstream'/'LICENSE-Powerline-Extra.txt').read_text(encoding='utf-8').strip()
     copyright_notice=(
         'Powerline glyph additions: Copyright 2013 Kim Silkebaekken and other contributors; '
         'Copyright (c) 2016 Ryan L McIntyre. Licensed under the MIT License. '
@@ -162,7 +162,7 @@ def add_powerline(font,bold=False):
             'source_bbox':[xmin,ymin,xmax,ymax],
             'transform':[sx,0,0,sy,dx,dy],'fit':fit,
             'source_url':source['source'],'source_sha256':source['source_sha256'],
-            'license':'MIT; see LICENSE-Powerline.txt and LICENSE-Powerline-Extra.txt',
+            'license':'MIT; see upstream/LICENSE-Powerline.txt and upstream/LICENSE-Powerline-Extra.txt',
         })
     font.setGlyphOrder(order)
     # Add BMP Private Use Area to the Unicode coverage flags without altering

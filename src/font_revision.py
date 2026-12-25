@@ -1,5 +1,5 @@
-"""Revision identifiers shared by building, validation and previews."""
+"""Revision identifiers shared by building and validation."""
 
-REVISION = '0.6'
-FONT_REVISION = '2.376'
+REVISION = '0.12'
+FONT_REVISION = '2.382'
 VERSION_NAME = f'Version 2.37; Modified revision {REVISION}'

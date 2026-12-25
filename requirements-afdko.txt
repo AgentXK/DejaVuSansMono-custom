@@ -1,2 +1,0 @@
-afdko==5.0.1
-fonttools==4.68.0

@@ -1,28 +1,20 @@
 #!/usr/bin/env python3
-"""Build the design masters for a reproducible DejaVu Sans Mono 2.37 customization.
-
-The underscore, hyphen, asterisk and square brackets are redesigned;
-asciitilde uses the Monotional outline. Twenty Powerline symbols are added.
-Original component bases are retained as unencoded glyphs so related symbols
-keep their original effective outlines and instructions. Vertical metrics gain
-96 units of space above and below, for about eight percent extra line height.
-The final delivery TTFs are generated separately by build_afdko.py; the CFF
-roundtrip does not retain these masters' original TrueType hint programs.
-"""
+"""Build the hinted TrueType family directly from the bundled DejaVu 2.37 sources."""
 from __future__ import annotations
 import argparse
 from array import array
+from math import radians, tan
 import copy
 import hashlib
 import json
 from pathlib import Path
 from fontTools.misc.roundTools import otRound
-from fontTools.ttLib import TTFont
+from fontTools.ttLib import TTFont, TTCollection
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphCoordinates
 from fontTools.ttLib.tables.ttProgram import Program
 from font_revision import FONT_REVISION, REVISION, VERSION_NAME
-from underscore_hint import preserve_gridfit_and_minimum_design_thickness
-from hyphen_hint import match_plus_hyphen_program
+from code_glyphs import SINGLE, DOUBLE, KEYS, operator_characters, refine_code_glyphs
+from hinting import apply_hinting, strip_hinting
 from powerline_glyphs import add_powerline, append_notice
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -37,6 +29,11 @@ STYLES=[
     ('Bold Oblique','DejaVuSansMono-BoldOblique.ttf',True),
 ]
 PARAMETERS={
+    'w_top_inset':52,
+    'oblique_backslash_run':546,
+    'bold_hyphen_thickness':240,
+    'underline_position':-256,
+    'underline_thickness':64,
     'regular_underscore_thickness':184,
     'bold_underscore_thickness':240,
     'regular_hyphen_horizontal_length':780,
@@ -59,7 +56,7 @@ def set_coords(font,name,coords):
     font['hmtx'][name]=(advance,g.xMin)
 
 
-def keep_component_sources(font):
+def keep_component_sources(font, sources):
     glyf=font['glyf']
     order=list(font.getGlyphOrder())
     dependencies={}
@@ -67,7 +64,7 @@ def keep_component_sources(font):
         g=glyf[name]
         if g.isComposite():
             for component in g.components:
-                if component.glyphName in TRACKED_GLYPHS:
+                if component.glyphName in sources:
                     dependencies.setdefault(component.glyphName,set()).add(name)
     aliases={}
     for source in sorted(dependencies):
@@ -146,7 +143,7 @@ def label_revision(font):
     # Keep every original naming ID except version and descriptive revision text.
     values={
         5:VERSION_NAME,
-        10:f'DejaVu Sans Mono 2.37 modification {REVISION}: ASCII tilde from Monotional 3.0, heavier underscore, longer hyphen aligned with plus, 15 percent larger asterisk, longer square-bracket arms, approximately 8 percent more default line height, 20 Powerline symbols. Final TrueType fonts are generated through CFF OTF and AFDKO otf2ttf.',
+        10:f'DejaVu Sans Mono 2.37 modification {REVISION}: refined code letters, punctuation, operators, arrows and Mac shortcut symbols, lower, thinner text underline, ASCII tilde from Monotional 3.0, heavier underscore, longer hyphen aligned with plus, 15 percent larger asterisk, longer square-bracket arms, approximately 8 percent more default line height, 20 Powerline symbols. Independent TrueType grid fitting for text and code symbols.',
     }
     table=font['name']
     table.names=[n for n in table.names if n.nameID not in values]
@@ -166,39 +163,46 @@ def add_tilde_license(font, ofl):
 def customize(source,style,bold,tilde_source,ofl):
     font=TTFont(source,recalcTimestamp=False)
     if font['head'].unitsPerEm!=2048:raise ValueError('Expected DejaVu Sans Mono 2.37 with 2048 UPM')
+    strip_hinting(font)
     original_metrics=metrics(font)
-    before={name:describe_glyph(font,name) for name in sorted(TRACKED_GLYPHS)}
-    redirects=keep_component_sources(font)
+    italic=font['post'].italicAngle!=0
+    cmap=font.getBestCmap()
+    chars='Ww'+SINGLE+DOUBLE+KEYS+('ypj\\' if italic else '')
+    code_names={cmap[ord(c)] for c in chars}
+    operators={cmap[ord(c)] for c in operator_characters(bold,italic)}
+    tracked=sorted(TRACKED_GLYPHS | code_names | operators)
+    before={name:describe_glyph(font,name) for name in tracked}
+    redirects=keep_component_sources(font,TRACKED_GLYPHS)
     glyf=font['glyf']
+
+    # Keep the underline within the descenders for renderers that skip ink.
+    # Text decoration is independent of the U+005F glyph below.
+    font['post'].underlinePosition=PARAMETERS['underline_position']
+    font['post'].underlineThickness=PARAMETERS['underline_thickness']
 
     # _ : preserve bottom and full-cell width; raise only the top edge.
     g=glyf['underscore']
     thickness=PARAMETERS['bold_underscore_thickness' if bold else 'regular_underscore_thickness']
     old_top=g.yMax
     bottom=g.yMin
-    original_program=g.program
     set_coords(font,'underscore',[(x,bottom+thickness if y==old_top else y) for x,y in g.coordinates])
-    glyf['underscore'].program=preserve_gridfit_and_minimum_design_thickness(original_program)
 
-    # - : extend both ends while preserving stroke height, slant and centre.
-    g=glyf['hyphen']
-    coords=list(g.coordinates)
-    if len(coords)!=4:raise ValueError('Unexpected hyphen topology')
-    old_length=coords[1][0]-coords[0][0]
+    # - : keep the extended length, with a lighter bar in the two bold faces.
+    hg=glyf['hyphen']
+    if len(hg.coordinates)!=4:raise ValueError('Unexpected hyphen topology')
     wanted=PARAMETERS['bold_hyphen_horizontal_length' if bold else 'regular_hyphen_horizontal_length']
-    delta=(wanted-old_length)/2
-    set_coords(font,'hyphen',[(x+(-delta if i in (0,3) else delta),y) for i,(x,y) in enumerate(coords)])
     # Align to the crossbar itself, not the bounding box of the complete plus.
     plus_levels=sorted(set(y for x,y in glyf['plus'].coordinates))
     if len(plus_levels)!=4:raise ValueError('Unexpected plus topology')
     plus_center=(plus_levels[1]+plus_levels[2])/2
-    hg=glyf['hyphen']
-    half_thickness=otRound((hg.yMax-hg.yMin)/2)
-    old_low,old_high=hg.yMin,hg.yMax
-    aligned=[(x,plus_center+half_thickness if y==old_high else plus_center-half_thickness)
-             for x,y in hg.coordinates]
+    half_thickness=PARAMETERS['bold_hyphen_thickness']//2 if bold else otRound((hg.yMax-hg.yMin)/2)
+    # Centre the two edges around the cell rather than retaining the
+    # original (lower) hyphen's horizontal offset in the oblique faces.
+    shear=otRound(half_thickness*tan(radians(-font['post'].italicAngle)))
+    centre=font['hmtx']['hyphen'][0]/2
+    aligned=[(centre+side*wanted/2+level*shear,plus_center+level*half_thickness)
+             for side,level in [(-1,1),(1,1),(1,-1),(-1,-1)]]
     set_coords(font,'hyphen',aligned)
-    glyf['hyphen'].program=match_plus_hyphen_program(font)
 
     # ~ : copy the matching donor outline, but not its font-specific instructions.
     tilde=replace_tilde(font,source.name,tilde_source)
@@ -242,15 +246,21 @@ def customize(source,style,bold,tilde_source,ofl):
     font['OS/2'].usWinDescent+=pad_below
     extend_prompt_frame(font)
     powerline=add_powerline(font,bold=bold)
+    # Append new component copies after Powerline to retain v0.7 glyph IDs.
+    redirects.update(keep_component_sources(font,code_names))
+    # Append additional aliases after the v0.9 glyphs so their IDs are stable.
+    redirects.update(keep_component_sources(font,operators))
+    refine_code_glyphs(font,bold,italic,PARAMETERS)
+    hinted=apply_hinting(font)
     label_revision(font)
     add_tilde_license(font,ofl)
     font['head'].modified=3878236803
     font.recalcTimestamp=False
-    target=ROOT/'build'/'masters'/source.name
+    target=ROOT/'fonts'/source.name
     target.parent.mkdir(parents=True,exist_ok=True)
     font.save(target)
-    after={name:describe_glyph(font,name) for name in sorted(TRACKED_GLYPHS)}
-    result={'style':style,'source':source.name,'source_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),
+    after={name:describe_glyph(font,name) for name in tracked}
+    result={'style':style,'hinted_glyphs':hinted,'source':source.name,'source_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),
         'file':str(target.relative_to(ROOT)),'output_sha256':hashlib.sha256(target.read_bytes()).hexdigest(),
         'size_bytes':target.stat().st_size,'metrics_before':original_metrics,'metrics_after':metrics(font),
         'glyphs_before':before,'glyphs_after':after,'preserved_component_bases':redirects,
@@ -275,6 +285,21 @@ def main():
         item=customize(sources/filename,style,bold,tilde_source,ofl)
         result.append(item)
         print(json.dumps({'style':style,'file':item['file'],'bytes':item['size_bytes'],'metrics':item['metrics_after']}))
+    files=[ROOT/item['file'] for item in result]
+    ttc=ROOT/'fonts'/'DejaVuSansMono.ttc'
+    with TTCollection() as family:
+        family.fonts=[TTFont(p,recalcTimestamp=False) for p in files]
+        family.save(ttc)
+    assets=[*files,ttc,ROOT/'OFL.txt',TILDE_SOURCE,Path('upstream/Powerline-Selected-Glyphs.json')]
+    assets.extend(sources/filename for _,filename,_ in STYLES)
+    entries={}
+    for p in assets:
+        p=(ROOT/p).resolve()
+        if p.is_relative_to(ROOT):
+            entries[p.relative_to(ROOT).as_posix()]={'size_bytes':p.stat().st_size,
+                                                   'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+    (ROOT/'manifest.json').write_text(json.dumps({'revision':REVISION,'files':dict(sorted(entries.items()))},
+                                                  indent=2)+'\n',encoding='utf-8')
     (ROOT/'qa').mkdir(exist_ok=True)
     report={'family':FAMILY,'custom_version':REVISION,'base_version':'DejaVu 2.37',
         'parameters':PARAMETERS,'styles':result}

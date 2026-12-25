@@ -1,37 +1,29 @@
 {
-  "revision": "0.6",
+  "revision": "0.12",
   "files": {
-    "DejaVuSansMono-Comparison.png": {
-      "size_bytes": 99245,
-      "sha256": "84f2039ee7e272fab1b4cc903cf938489fce2a94c7194fcd7bd8f9a581811e30"
-    },
-    "DejaVuSansMono-Preview.png": {
-      "size_bytes": 61798,
-      "sha256": "fddc62f9174b6cb15201e917a6d0b4d4d7de5fbcabbe75fb97fc9ab61f9ea5b1"
-    },
     "OFL.txt": {
       "size_bytes": 4607,
       "sha256": "a8d39720ec88dfe40b872e0fbfec9349a4ba5131798ff3dff07d49a96c18161c"
     },
     "fonts/DejaVuSansMono-Bold.ttf": {
-      "size_bytes": 483796,
-      "sha256": "bdd147dafa073c66213f25bbe5f84b172ed31d26c456aaf7390e36d62abafea5"
+      "size_bytes": 378892,
+      "sha256": "d935fad7f66203eabc0a0e72aee51b294b3acb55905b2962e8d81566f34f671b"
     },
     "fonts/DejaVuSansMono-BoldOblique.ttf": {
-      "size_bytes": 387028,
-      "sha256": "0e8cea6b3bd611cff8cf0582ca3d60a65db3c56e867fd82c9c05020f8a6fe1c1"
+      "size_bytes": 297488,
+      "sha256": "1abd2093d500482e7467ed5e3ebdab070a9764390b7dd5a34c77f0f4744805f6"
     },
     "fonts/DejaVuSansMono-Oblique.ttf": {
-      "size_bytes": 385740,
-      "sha256": "ed3ee539fbb1b29c37ed5639e0fb535b5eaa624b1fa11626cd7b2fd16f3a82a6"
+      "size_bytes": 299344,
+      "sha256": "bddb3f52e9dcfa0ff8a608b90cd7b40ab62ca391aa9afee61ff9445e7fc4d39a"
     },
     "fonts/DejaVuSansMono.ttc": {
-      "size_bytes": 1749992,
-      "sha256": "a3a43c1271c23b69cfc08fbf274af612a88bfc163850a2663b00af66355fd0b0"
+      "size_bytes": 1363616,
+      "sha256": "59f8c27495103392b29173c4daa0c05b4442bc806102b178bedf1a553ec6a5b0"
     },
     "fonts/DejaVuSansMono.ttf": {
-      "size_bytes": 493484,
-      "sha256": "b8b9b1d1ab91c978b28a49aa8154b52c52f5437f11a2486d209638b8c4b9fd3c"
+      "size_bytes": 388672,
+      "sha256": "2dc7aa289def6d0ad09f9c0a459ec43a8332c1181e132683a6a3b9fba0aa28c6"
     },
     "upstream/DejaVuSansMono-Bold.ttf": {
       "size_bytes": 334268,
