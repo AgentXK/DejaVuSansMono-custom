@@ -1,6 +1,6 @@
 """Code typography for the four 2048 UPM DejaVu Sans Mono masters."""
 
-from math import cos, hypot, pi, sin, sqrt
+from math import asin, cos, hypot, pi, sin, sqrt
 
 from fontTools.misc.roundTools import otRound
 from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -8,11 +8,19 @@ from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
 from fontTools.ttLib.tables.ttProgram import Program
 
 
-# The two strings use the same compass order. Keep the diagonal and double
-# arrows in the same design family, with no changes to arrows with modifiers.
+# Both families use the same compass order.
 SINGLE = '→↗↑↖←↙↓↘↔↕'
 DOUBLE = '⇒⇗⇑⇖⇐⇙⇓⇘⇔⇕'
 KEYS = '⌘⌥⌃⇧'
+BARRED = '↦↥↤↧'
+DASHED = '⇢⇡⇠⇣'
+HARPOONS = '⇀↿↽⇂⇁↾↼⇃'
+LONG = '⟶⟵⟷'
+HORIZONTAL = '↚↛↜↝↞↠↢↣↭↮⇍⇎⇏⇚⇛⇜⇝⇴⇷⇸⇹⇺⇻⇼⇽⇾⇿'
+PARALLEL = '⇄⇆⇇⇉⇋⇌⇶'
+MATH_ARROWS = '←→↔⇐⇒⇔↦↤⇢⇠⇥⇤⇀↽⇁↼' + LONG + HORIZONTAL + PARALLEL
+ARROWS = ''.join(chr(cp) for cp in range(0x2190,0x2200)) + LONG
+KEY_COMPANIONS = '⌄⌫⌦⌧⎋⏏⏎'
 
 # Each tuple gives (length, head span, head depth) in DejaVu design units.
 # Allow a little overshoot beyond the plus sign (1058 / 1100 units tall).
@@ -109,38 +117,12 @@ def _letters(font, bold, italic, params):
 def operator_characters(bold, italic):
     # Upright bold slashes already have balanced bearings. The two oblique
     # backslashes are handled alongside the other slanted glyphs in _letters.
-    chars = '%`|≤≥±∓⋅∙'
+    chars = '`|≤≥±∓⋅∙'
     if italic or not bold:
         chars += '/'
     if not italic and not bold:
         chars += '\\'
     return chars
-
-
-def _percent(bold, italic):
-    """Draw two equal rings, balanced about the diagonal's midpoint."""
-    pen = TTGlyphPen(None)
-    margin, radius = (132 if bold else 116, 300) if italic else (64, 310)
-    inner = radius - (172 if bold else 128)
-    for cx, cy in ((margin+radius, 1432-radius), (1233-margin-radius, radius)):
-        for r, step in ((radius, -pi/4), (inner, pi/4)):
-            pen.moveTo((cx+r, cy))
-            for i in range(8):
-                a, b = (i+.5)*step, (i+1)*step
-                control = r/cos(step/2)
-                pen.qCurveTo((cx+control*cos(a), cy+control*sin(a)),
-                             (cx+r*cos(b), cy+r*sin(b)))
-            pen.closePath()
-
-    # The original shallow diagonal is characteristic of this font.
-    dx = 480 if italic else 510
-    dy = dx*.4
-    weight = 132 if bold else 108
-    scale = weight / (2*hypot(dx, dy))
-    nx, ny = -dy*scale, dx*scale
-    _polygon(pen, [(616.5+s*dx+t*nx, 716+s*dy+t*ny)
-                   for s,t in ((-1,1),(1,1),(1,-1),(-1,-1))])
-    return pen.glyph()
 
 
 def _stacked_operator(ch, bold, italic):
@@ -190,9 +172,7 @@ def _operators(font, cmap, bold, italic):
         name = cmap[ord(ch)]
         g = font['glyf'][name]
         dx = otRound((1233-g.xMin-g.xMax)/2)
-        if ch == '%':
-            _replace(font, name, _percent(bold, italic))
-        elif ch in '≤≥±∓':
+        if ch in '≤≥±∓':
             _replace(font, name, _stacked_operator(ch, bold, italic))
         elif ch == '|':
             # Use the brace bottom for ASCII pipe. Box drawing uses U+2502.
@@ -211,7 +191,7 @@ def _operators(font, cmap, bold, italic):
             _remap(font, name, [(x+dx,y+dy) for x,y in g.coordinates])
 
 
-def _arrow(index, double, bold):
+def _arrow(index, double, bold, decoration=''):
     """Draw one right-facing polygon and rotate it into the required direction."""
     both = index >= 8
     angle = (index if not both else (index-8)*2) * pi/4
@@ -238,9 +218,28 @@ def _arrow(index, double, bold):
         length, span, depth = ARROW_SIZES[kind + ('_both' if both else '')][bold]
         radius = span / 2
 
+    if decoration:
+        if decoration == 'long':
+            # Preserve a visibly longer shaft without intruding into the
+            # preceding and following cells as the 1433-unit source did.
+            length = 1176
+            radius = (355 if both else 423) + 8*bold
+            depth = radius-22
+        else:
+            length = 1400 if vertical else 1104 + 16*bold
+            if not vertical and decoration in ('from','to'):
+                length = 1056
+            radius = (476 if vertical else 464) + 12*bold
+            depth = radius-24
+            if decoration in ('from','to','dashed'):
+                shaft = 100 if bold else 80
+                stroke = 182 if bold else 148
+
     # Offset the two sloping sides perpendicularly, then intersect them with
     # the shaft. This keeps the stroke uniform at the junction and tip.
-    tip = length/2
+    end = length/2
+    cut = 46 if bold else 36
+    tip = end-2*shaft+cut if decoration == 'to' else end
     slope = depth / radius
     norm = hypot(1, slope)
     inside = tip - stroke * norm
@@ -261,6 +260,28 @@ def _arrow(index, double, bold):
             inner = inside - gap*slope
             contours.append([(inside,0), (inner,gap), (-inner,gap), (-inside,0),
                              (-inner,-gap), (inner,-gap)])
+    elif decoration == 'from':
+        start = 2*shaft-end
+        contours.append([(start,shaft)] + head + [(start,-shaft),
+            (start,-radius),(-end,-radius),(-end,radius),(start,radius)])
+    elif decoration == 'to':
+        # Join the tip to a full bar instead of abutting two contours.
+        x = tip-cut
+        contours.append([(-end,shaft)] + upper + [(x,cut/slope),(x,radius),
+            (end,radius),(end,-radius),(x,-radius),(x,-cut/slope)] +
+            head[-3:] + [(-end,-shaft)])
+    elif decoration == 'dashed':
+        gap = 154 if vertical else 126
+        dash = (upper[0][0]+end-2*gap)/3
+        for k in range(3):
+            start = -end+k*(dash+gap)
+            middle = head if k==2 else [(start+dash,shaft),(start+dash,-shaft)]
+            contours.append([(start,shaft)] + middle + [(start,-shaft)])
+    elif decoration in ('upper','lower'):
+        path = [(-end,shaft)] + upper + [(end,0),(end,-shaft),(-end,-shaft)]
+        if decoration == 'lower':
+            path = [(x,-y) for x,y in reversed(path)]
+        contours.append(path)
     else:
         path = [(-tip,shaft)] + head + [(-tip,-shaft)]
         if double:
@@ -278,6 +299,95 @@ def _arrow(index, double, bold):
         _polygon(pen, [(616 + (x+offset)*c - y*s, axis + (x+offset)*s + y*c)
                        for x,y in points])
     return pen.glyph()
+
+
+def _circled_arrow(bold):
+    """Keep both counters of U+21F4 open, including in the bold master."""
+    pen = TTGlyphPen(None)
+    half, r, inner = (90,328,204) if bold else (76,316,212)
+    centre = 404
+    def arc(radius,a,b):
+        for i in range(6):
+            mid = a+(b-a)*(i+.5)/6
+            end = a+(b-a)*(i+1)/6
+            d = radius/cos((b-a)/12)
+            pen.qCurveTo((centre+d*cos(mid),d*sin(mid)),
+                         (centre+radius*cos(end),radius*sin(end)))
+
+    start = asin(half/r)
+    x = centre-r*cos(start)
+    pen.moveTo((62,half))
+    pen.lineTo((x,half))
+    arc(r,pi-start,start)
+    upper = [(846,half),(686,263),(793,376)] if bold else [(890,half),(677,292),(770,390)]
+    for p in upper+[(1170,0)]+[(x,-y) for x,y in reversed(upper)]:
+        pen.lineTo(p)
+    pen.lineTo((centre+r*cos(start),-half))
+    arc(r,-start,start-pi)
+    pen.lineTo((62,-half))
+    pen.closePath()
+    a = asin(half/inner)
+    for angle in (0,pi):
+        pen.moveTo((centre+inner*cos(a+angle),inner*sin(a+angle)))
+        arc(inner,a+angle,pi-a+angle)
+        pen.closePath()
+    g = pen.glyph()
+    g.coordinates.translate((0,643 if bold else 642))
+    return g
+
+
+def _extended_arrows(font, cmap, bold):
+    """Retain the topology and distinguishing marks of compound arrows."""
+    axis = 643 if bold else 642
+    for chars,kind in ((BARRED,'from'), (DASHED,'dashed'), ('⇥⇤','to'),
+                       (HARPOONS[:4],'upper'), (HARPOONS[4:],'lower'), (LONG,'long')):
+        for i,ch in enumerate(chars):
+            direction = i*(4 if kind in ('long','to') else 2)
+            _replace(font,cmap[ord(ch)],_arrow(direction,False,bold,kind))
+
+    def size(chars, width, height, centre):
+        for ch in chars:
+            name = cmap[ord(ch)]
+            g = font['glyf'][name]
+            cx,cy = (g.xMin+g.xMax)/2, (g.yMin+g.yMax)/2
+            sx = width/(g.xMax-g.xMin) if width else 1
+            sy = height/(g.yMax-g.yMin) if height else 1
+            _remap(font,name,[(616+(x-cx)*sx,centre+(y-cy)*sy) for x,y in g.coordinates])
+
+    # Keep full-width shafts on a common axis. Stretch the wings of the
+    # more intricate signs without making the already heavy shaft darker.
+    for ch in HORIZONTAL:
+        if ch == '⇴':
+            _replace(font,cmap[ord(ch)],_circled_arrow(bold))
+            continue
+        name = cmap[ord(ch)]
+        g = font['glyf'][name]
+        half = 112 if bold else 82
+        span = (424 if bold else 408)
+        if ch in '↜↝':
+            size(ch,None,658 if bold else 624,axis)
+            continue
+        if ch in '⇽⇾⇿':
+            size(ch,1120,944 if bold else 912,axis)
+            continue
+        ratio = (span-half)/((362 if bold else 332)-half)
+        def wing(y):
+            offset = y-561
+            delta = max(0,abs(offset)-half)*(ratio-1)
+            return axis+offset+(delta if offset>0 else -delta)
+        _remap(font,name,[(x,wing(y)) for x,y in g.coordinates])
+
+    size('⇄⇆⇇⇉⇋⇌',None,None,axis)
+    size('⇶',1016,None,axis)
+    size('↟↡↨⇞⇟',864 if bold else 832,1360,710)
+    size('⇅⇈⇊⇵',1136,1280,710)
+    size('↩↪↫↬',1104,978 if bold else 948,710)
+    size('↯↰↱↲↳',None,1400,710)
+    size('↴↵',None,1250,710)
+    size('↸↹↺↻⇱⇲',1032,1216,710)
+    size('↶↷',None,786,710)
+    size('⇫⇬⇭⇮⇯⇳',1060,1296,746)
+    size('⇰',1056,948,746)
 
 
 def _command(bold):
@@ -356,9 +466,28 @@ def _keys(font, cmap, bold):
     core = stem-weight
     _polygon(pen, [(0,inner_peak), (-wing,inner_join), (-core,inner_join),
                    (-core,weight-height), (core,weight-height), (core,inner_join), (wing,inner_join)])
+    # The other white arrows and Caps Lock share Shift's shoulders.
     shift = pen.glyph()
-    shift.coordinates.translate((616,centre))
-    _replace(font, cmap[ord('⇧')], shift)
+    for turn,ch in enumerate('⇧⇨⇩⇦'):
+        def rotate(x,y):
+            for _ in range(turn):
+                x,y = y,-x
+            return 616+x,centre+y
+        rotated = TTGlyphPen(None)
+        _polygon(rotated, [rotate(x,y) for x,y in shift.coordinates[:7]])
+        _polygon(rotated, [rotate(x,y) for x,y in shift.coordinates[7:]])
+        _replace(font,cmap[ord(ch)],rotated.glyph())
+
+    pen = TTGlyphPen(None)
+    base = -height+328
+    _polygon(pen, [(0,height),(width,join),(stem,join),(stem,base),
+                   (-stem,base),(-stem,join),(-width,join)])
+    _polygon(pen, [(0,inner_peak),(-wing,inner_join),(-core,inner_join),
+                   (-core,base+weight),(core,base+weight),(core,inner_join),(wing,inner_join)])
+    _polygon(pen, [(-stem,base-136),(stem,base-136),(stem,-height),(-stem,-height)])
+    caps = pen.glyph()
+    caps.coordinates.translate((616,centre))
+    _replace(font,cmap[ord('⇪')],caps)
 
     # Control is intentionally high. Retain its original apex near cap height.
     pen = TTGlyphPen(None)
@@ -369,6 +498,21 @@ def _keys(font, cmap, bold):
     _polygon(pen, [(616,apex), (616+half,bottom), (616+half-inset,bottom),
                    (616,apex-otRound(inset*rise/half)), (616-half+inset,bottom), (616-half,bottom)])
     _replace(font, cmap[ord('⌃')], pen.glyph())
+    control = font['glyf'][cmap[ord('⌃')]]
+    caron = TTGlyphPen(None)
+    _polygon(caron, [(1232-x,1492-y) for x,y in control.coordinates])
+    _replace(font,cmap[ord('⌄')],caron.glyph())
+
+    for ch in '⌫⌦⌧⎋⏏⏎':
+        name = cmap[ord(ch)]
+        g = font['glyf'][name]
+        cx,cy = (g.xMin+g.xMax)/2, (g.yMin+g.yMax)/2
+        w = (928 if ch=='⌧' else 1088) + 20*bold
+        if ch in '⌫⌦':
+            w = 1056
+        h = (864 if ch in '⌫⌦⌧' else 1088) + 20*bold
+        _remap(font,name,[(616+(x-cx)*w/(g.xMax-g.xMin),centre+(y-cy)*h/(g.yMax-g.yMin))
+                          for x,y in g.coordinates])
 
 
 def refine_code_glyphs(font, bold, italic, params):
@@ -378,4 +522,5 @@ def refine_code_glyphs(font, bold, italic, params):
     for family in (SINGLE, DOUBLE):
         for index, ch in enumerate(family):
             _replace(font, cmap[ord(ch)], _arrow(index, family == DOUBLE, bold))
+    _extended_arrows(font,cmap,bold)
     _keys(font, cmap, bold)

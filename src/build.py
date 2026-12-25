@@ -13,13 +13,15 @@ from fontTools.ttLib import TTFont, TTCollection
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphCoordinates
 from fontTools.ttLib.tables.ttProgram import Program
 from font_revision import FONT_REVISION, REVISION, VERSION_NAME
-from code_glyphs import SINGLE, DOUBLE, KEYS, operator_characters, refine_code_glyphs
+from code_glyphs import ARROWS, KEYS, KEY_COMPANIONS, operator_characters, refine_code_glyphs
+from related_letters import oblique_letters, refine_letters
+from related_symbols import SYMBOLS, punctuation_characters, refine_punctuation, refine_symbols
 from hinting import apply_hinting, strip_hinting
 from powerline_glyphs import add_powerline, append_notice
+from text_layout import BALLOT_BOXES, add_status_symbols, attach_marks, fit_ballot_boxes, fit_blocks
 
 ROOT=Path(__file__).resolve().parents[1]
 FAMILY='DejaVu Sans Mono'
-# Preserve component bases so standalone glyph changes cannot propagate to composites.
 TILDE_SOURCE=Path('upstream/Tilde-Source.json')
 TRACKED_GLYPHS={'underscore','hyphen','asterisk','bracketleft','bracketright','asciitilde'}
 STYLES=[
@@ -93,7 +95,7 @@ def metrics(font):
 
 def describe_glyph(font,name):
     g=font['glyf'][name]
-    return {'bbox':[g.xMin,g.yMin,g.xMax,g.yMax],
+    return {'bbox':[g.xMin,g.yMin,g.xMax,g.yMax] if g.numberOfContours else None,
         'advance':font['hmtx'][name][0],
         'left_side_bearing':font['hmtx'][name][1],
         'instructions_bytes':len(g.program.getBytecode()) if hasattr(g,'program') else 0}
@@ -120,19 +122,19 @@ def replace_tilde(font, filename, source):
 
 
 def extend_prompt_frame(font):
-    """Move only the open vertical ends; leave corners and horizontal strokes intact."""
+    """Extend every solid box-drawing join to match the padded line metrics."""
     cmap=font.getBestCmap()
     margin=PARAMETERS['frame_overlap_per_edge']
     top=font['hhea'].ascent+margin
     bottom=font['hhea'].descent-margin
-    for char in '╭╮╰╯│├┤':
-        name=cmap[ord(char)]
+    for cp in range(0x2500,0x2580):
+        name=cmap[cp]
         glyph=font['glyf'][name]
-        edges={}
-        if char in '╭╮│├┤':
-            edges[glyph.yMin]=bottom
-        if char in '╰╯│├┤':
-            edges[glyph.yMax]=top
+        # Solid joins in the source extend 20 units beyond each line edge.
+        # Dashes and diagonals have different ends and keep their own spacing.
+        if glyph.yMin != -512 and glyph.yMax != 1921:
+            continue
+        edges={-512:bottom,1921:top}
         set_coords(font,name,[(x,edges.get(y,y)) for x,y in glyph.coordinates])
         glyph.program=Program()
         glyph.program.fromBytecode(b'')
@@ -167,11 +169,18 @@ def customize(source,style,bold,tilde_source,ofl):
     original_metrics=metrics(font)
     italic=font['post'].italicAngle!=0
     cmap=font.getBestCmap()
-    chars='Ww'+SINGLE+DOUBLE+KEYS+('ypj\\' if italic else '')
+    chars='Wwʍʎ'+ARROWS+KEYS+KEY_COMPANIONS+SYMBOLS+punctuation_characters(italic)
+    if italic:
+        chars+='ypj\\'+oblique_letters(bold)
     code_names={cmap[ord(c)] for c in chars}
     operators={cmap[ord(c)] for c in operator_characters(bold,italic)}
-    tracked=sorted(TRACKED_GLYPHS | code_names | operators)
-    before={name:describe_glyph(font,name) for name in tracked}
+    changed=TRACKED_GLYPHS | code_names | operators
+    changed.update(cmap[ord(ch)] for ch in BALLOT_BOXES if ord(ch) in cmap)
+    before={name:describe_glyph(font,name) for name in sorted(changed | {'uni1D3D'}) if name in font['glyf']}
+    # The 2.37 headers can be one unit wider than the actual points.
+    # Geometry must not depend on whether the input has been reserialized.
+    for name in sorted(changed):
+        font['glyf'][name].recalcBounds(font['glyf'])
     redirects=keep_component_sources(font,TRACKED_GLYPHS)
     glyf=font['glyf']
 
@@ -246,26 +255,59 @@ def customize(source,style,bold,tilde_source,ofl):
     font['OS/2'].usWinDescent+=pad_below
     extend_prompt_frame(font)
     powerline=add_powerline(font,bold=bold)
-    # Append new component copies after Powerline to retain v0.7 glyph IDs.
-    redirects.update(keep_component_sources(font,code_names))
-    # Append additional aliases after the v0.9 glyphs so their IDs are stable.
-    redirects.update(keep_component_sources(font,operators))
+    # An accent and a dot in a multi-part sign are positioned differently
+    # from ASCII grave and dot product. Letterforms, pipes and slashes should
+    # instead use the same bases, including through nested composites.
+    redirects.update(keep_component_sources(font,{'grave','dotmath','underscoredbl','uni203E'}))
     refine_code_glyphs(font,bold,italic,PARAMETERS)
+    refine_letters(font,bold,italic)
+    refine_symbols(font,bold,italic)
+    if italic:
+        # Preserve the upright quote in existing APL symbols. Append the
+        # private component after the older glyphs so their IDs stay stable.
+        redirects.update(keep_component_sources(font,{'quotesingle'}))
+    refine_punctuation(font,bold,italic)
+    fit_blocks(font,PARAMETERS['frame_overlap_per_edge'])
+    added_symbols = {}
+    if italic:
+        donor = 'DejaVuSansMono-Bold.ttf' if bold else 'DejaVuSansMono.ttf'
+        added_symbols = add_status_symbols(font,source.with_name(donor))
+        changed.update(added_symbols[ord(ch)] for ch in BALLOT_BOXES if ord(ch) in added_symbols)
+    fit_ballot_boxes(font)
+    # Follow only the edited bases through nested composites. Unrelated
+    # upstream bearings can intentionally differ from a recomputed xMin.
+    parents={}
+    for name in font.getGlyphOrder():
+        for part in glyf[name].getComponentNames(glyf):
+            parents.setdefault(part,set()).add(name)
+    pending=list(changed)
+    while pending:
+        for name in parents.get(pending.pop(),()):
+            if name not in changed:
+                changed.add(name)
+                pending.append(name)
+    for name in sorted(changed):
+        if glyf[name].isComposite():
+            if name not in before:
+                before[name]=describe_glyph(font,name)
+            glyf[name].recalcBounds(glyf)
+            font['hmtx'][name]=(font['hmtx'][name][0],glyf[name].xMin)
+    attach_marks(font,italic)
     hinted=apply_hinting(font)
     label_revision(font)
     add_tilde_license(font,ofl)
-    font['head'].modified=3878236803
+    font['head'].modified=3881030400  # 2026-12-25 08:00 UTC, reproducible builds
     font.recalcTimestamp=False
     target=ROOT/'fonts'/source.name
     target.parent.mkdir(parents=True,exist_ok=True)
     font.save(target)
-    after={name:describe_glyph(font,name) for name in tracked}
+    after={name:describe_glyph(font,name) for name in sorted(changed | {'uni1D3D'})}
     result={'style':style,'hinted_glyphs':hinted,'source':source.name,'source_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),
         'file':str(target.relative_to(ROOT)),'output_sha256':hashlib.sha256(target.read_bytes()).hexdigest(),
         'size_bytes':target.stat().st_size,'metrics_before':original_metrics,'metrics_after':metrics(font),
         'glyphs_before':before,'glyphs_after':after,'preserved_component_bases':redirects,
         'character_count':len(font.getBestCmap()),'glyph_count':len(font.getGlyphOrder()),
-        'powerline':powerline,
+        'powerline':powerline,'added_symbols':added_symbols,
         'tilde':{'data':TILDE_SOURCE.as_posix(),**tilde}}
     font.close()
     return result

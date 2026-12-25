@@ -10,6 +10,8 @@ from unicodedata import category
 
 from fontTools.ttLib import newTable
 from fontTools.ttLib.tables.ttProgram import Program
+from code_glyphs import MATH_ARROWS
+from related_symbols import BRACKETS, DASHES, HYPHENS, MEMBERSHIP, RELATIONS
 
 FIRST, LAST = 8, 40
 
@@ -69,10 +71,18 @@ def _design(font):
     h = _levels(glyph('H'))
     stack = _levels(glyph('±'))
     equal = _levels(glyph('='))
+    triple = _levels(glyph('≡'))
+    def centre(ch):
+        g = glyph(ch)
+        return (g.yMin+g.yMax)/2
     return dict(cap=cap, mean=mean, asc=glyph('h').yMax, desc=glyph('p').yMin,
                 stroke=e[1]-e[0], middle=(h[1]+h[2])/2,
                 math=(bar[1]+bar[2])/2, ink=bar[2]-bar[1],
                 equal_step=(equal[-1]+equal[-2]-equal[1]-equal[0])/4,
+                triple_step=(triple[-1]+triple[-2]-triple[1]-triple[0])/4,
+                approx=centre('≈'), unequal=centre('≠'),
+                stop=_levels(glyph('!'))[1], colon=glyph(':').yMax,
+                comma=glyph(',').yMin, quote=glyph('’').yMin,
                 arm=(bar[-1]-bar[0])/2, stack_base=stack[0], stack_end=stack[-1],
                 stack_join=stack[2], cross=stack[3],
                 dot=glyph('.').yMax, underscore=glyph('_').yMin,
@@ -102,6 +112,8 @@ def _grid(d, size):
     bowl = weight(px('stroke')*.94)
     mid = _round(px('middle')-stroke/2)
     dot = max(1,_round(px('dot')))
+    stop = max(1,_round(px('stop')))
+    colon = max(2*dot+1, _round(px('colon')))
     dot_top = max(mean+2, _round(px('top_dot')))
     dot_base = max(mean+1, _round(1323*scale))
     under = _round(px('underscore'))
@@ -114,6 +126,7 @@ def _grid(d, size):
     axis = (lo+hi)/2
     # Equal's bars have equal weight and an integral, non-zero aperture.
     sep = max(ink, _round(px('equal_step')))
+    triple = max(ink+1, _round(px('triple_step')))
     arm = max(1, _round(px('arm')-ink/2))
     # Round the sign and the bar from their own outlines. Reflect the
     # result for ∓, without adding the rounding error of the math axis.
@@ -136,7 +149,16 @@ def _grid(d, size):
                 join=join, top=top, cross=cross, cross_end=cross+ink,
                 inverse_bar=top-ink, inverse_join=top+stack_base-join,
                 inverse_cross=top+stack_base-cross-ink, inverse_end=top+stack_base-cross,
-                dot_lo=axis-dot/2, dot_hi=axis+dot/2)
+                dot_lo=axis-dot/2, dot_hi=axis+dot/2,
+                colon_lo=colon-dot, colon_hi=colon, stop=stop,
+                tail=min(-1,_round(px('comma'))), shoulder=dot*96/d['dot'],
+                exclam=max(stop+1,_round(481*scale)),
+                question=max(stop+1,401*scale),
+                quote=_round(px('quote')), straight_quote=_round(938*scale),
+                triple_base=lo-triple, triple_bottom=hi-triple,
+                triple_top=lo+triple, triple_end=hi+triple,
+                approx_shift=axis-_round(px('approx')*64)/64,
+                unequal_shift=axis-_round(px('unequal')*64)/64)
 
 
 class Grid:
@@ -196,11 +218,11 @@ class Grid:
         if len(code) > 1:
             g.program = _bytecode(code+['IUP[0]'])
 
-    def shift(self, g, index, math=False, followers=None):
+    def shift(self, g, index, math=False, followers=None, slot='shift'):
         """Translate a symbol as a unit, keeping its counters concentric."""
         code = ['SVTCA[0]']
         if math:
-            code += _push(index,self.slot['shift'],1) + ['CALL[ ]']
+            code += _push(index,self.slot[slot],1) + ['CALL[ ]']
             code += _push(index) + ['SRP1[ ]']
         else:
             code += _push(index) + ['MDAP[1]']
@@ -274,25 +296,49 @@ def _symbol(grid, g, ch):
     ys = _levels(g)
     keysets = {'+':('plus_foot','lo','hi','plus_head'),
                '=':('lower_lo','lower_hi','upper_lo','upper_hi'),
+               '≡':('triple_base','triple_bottom','lo','hi','triple_top','triple_end'),
                '-':('lo','hi'), '−':('lo','hi'), '_':('under_lo','under_hi'),
                '⋅':('dot_lo','dot_hi'), '.':('base','dot'),
+               '⋯':('dot_lo','dot_hi'), '…':('base','dot'),
+               ':':('base','dot','colon_lo','colon_hi'),
+               ';':('tail','shoulder','dot','colon_lo','colon_hi'),
                '±':('lower','bar','join','cross','cross_end','top'),
                '∓':('lower','inverse_cross','inverse_end','inverse_join','inverse_bar','top')}
-    if ch in keysets:
+    if ch in HYPHENS+DASHES:
+        grid.fit(g,{g.yMin:'lo',g.yMax:'hi'})
+    elif ch in keysets:
         grid.fit(g,dict(zip(ys,keysets[ch],strict=True)))
+    elif ch in ',‚„':
+        grid.fit(g,dict(zip(ys,('tail','shoulder','dot'),strict=True)))
+    elif ch in '!?':
+        # Their smaller dots belong on the same baseline as the period.
+        # Leave the curved hook to IUP and keep one clear pixel below it.
+        stem,top = ('exclam','cap') if ch == '!' else ('question','round_cap')
+        grid.fit(g,{ys[0]:'base',ys[1]:'stop',ys[2]:stem,ys[-1]:top})
+    elif ch in "'\"":
+        grid.fit(g,{g.yMin:'straight_quote',g.yMax:'cap'})
+    elif ch in '‘’‛“”‟':
+        grid.fit(g,{g.yMin:'quote',g.yMax:'asc'})
+    elif ch in '≈≠':
+        # Translate the sign as a unit to keep the waves and slash intact.
+        grid.shift(g,0,math=True,slot='approx_shift' if ch=='≈' else 'unequal_shift')
     elif ch in '≤≥':
         grid.fit(g,{ys[0]:'lower',ys[1]:'bar',ys[2]:'join',ys[-1]:'top'})
-    elif ch in '←→↔⇐⇒⇔×÷≠≈<>∼~':
+    elif ch in MATH_ARROWS + RELATIONS + MEMBERSHIP + '×÷<>∼~':
         grid.shift(g,0,math=True)
-    elif ch in '/\\|[](){}':
+    elif ch in '/\\|¦[](){}' + BRACKETS:
         code = ['SVTCA[0]']
         for i,(_,y) in enumerate(g.coordinates):
             if y in (g.yMin,g.yMax):
                 code += _push(i)+['MDAP[1]']
         g.program = _bytecode(code+['IUP[0]'])
-    elif ch == '%':
+    elif ch in '%‰‱':
+        # The source fonts use different contour orders for each weight.
+        # Move only the upper ring and its counter, keeping the base fixed.
         top = next(i for i,(_,y) in enumerate(g.coordinates) if y == g.yMax)
-        grid.shift(g,top,followers={0,1})
+        upper = {i for i,contour in enumerate(_contours(g))
+                 if min(g.coordinates[p][1] for p in contour) > g.yMax/2}
+        grid.shift(g,top,followers=upper)
     else:
         return False
     return True

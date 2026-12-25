@@ -1,16 +1,9 @@
 #!/usr/bin/env python3
-"""Independently validate the narrowly modified DejaVu Sans Mono family.
-
-Only the selected code glyphs, arrows, shortcut symbols and seven prompt frame
-characters may change their outlines. Composite users of those outlines retain
-their old effective shapes by referencing unencoded preserved copies. Twenty
-documented Powerline codepoints may be added. Line metrics intentionally grow
-by approximately eight percent relative to the unmodified upstream fonts.
-U+007E must match the extracted Monotional points, without donor hinting.
-"""
+"""Validate the DejaVu Sans Mono family against an independent edit list."""
 from __future__ import annotations
 
 import argparse
+from ctypes import string_at
 import hashlib
 import io
 import json
@@ -18,19 +11,28 @@ import math
 from pathlib import Path
 import struct
 import sys
+import unicodedata
 
 import freetype
 from fontTools.ttLib import TTFont, TTCollection
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 from font_revision import VERSION_NAME
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ARROWS = '←↑→↓↔↕↖↗↘↙⇐⇑⇒⇓⇔⇕⇖⇗⇘⇙'
-SHORTCUTS = '⌘⌥⌃⇧'
-OPERATORS = '%`|≤≥±∓⋅∙'
-TARGET_CHARACTERS = '_-*[]~Ww' + ARROWS + SHORTCUTS + OPERATORS
-FRAME_CHARACTERS = '╭╮╰╯│├┤'
+ARROWS = ''.join(chr(cp) for cp in range(0x2190,0x2200)) + '⟵⟶⟷'
+SHORTCUTS = '⌘⌥⌃⌄⌫⌦⌧⎋⏎⏏'
+RELATIONS = '≦≧≨≩≮≯≰≱≲≳≴≵≶≷≸≹⋚⋛⋜⋝⋦⋧'
+ORIGINAL_SIGNS = '%‰‱'
+BALLOT_BOXES = '☐☑☒'
+OPERATORS = '`|∣‖¦≤≥±∓⋅∙∀∆∇∈∉∊∋∌∍' + RELATIONS
+COMPANIONS = '\u00ad‐‑‒–—―‗‾⌈⌉⌊⌋⁅⁆⟦⟧'
+W_FORMS = 'ŴŵԜԝẀẁẂẃẄẅẆẇẈẉẘ'
+OBLIQUE = 'jpy{}µýþÿĵŷƑƝƴƺƽƿǯȳȷɟʄʆʒβμϝϳϸϻϼДдрујўӡӯӱӳթիխքḐḒḨḩṕṗẏẙỳỵỹ'
+BOLD_OBLIQUE = 'XƒƥȜɠɲɸʃʝΧρχХբըẊẌῤῥ'
+TARGET_CHARACTERS = '_-*[]~Wwʍʎᴽ' + ARROWS + SHORTCUTS + OPERATORS + COMPANIONS + W_FORMS
+FRAME_CHARACTERS = ('│┃┌┍┎┏┐┑┒┓└┕┖┗┘┙┚┛├┝┞┟┠┡┢┣┤┥┦┧┨┩┪┫┬┭┮┯┰┱┲┳┴┵┶┷┸┹┺┻'
+                    '┼┽┾┿╀╁╂╃╄╅╆╇╈╉╊╋║╒╓╔╕╖╗╘╙╚╛╜╝╞╟╠╡╢╣╤╥╦╧╨╩╪╫╬╭╮╯╰╵╷╹╻╽╿')
 FAMILY = 'DejaVu Sans Mono'
 POWERLINE_UTILITIES = tuple(range(0xE0A0, 0xE0A4))
 POWERLINE_SEPARATORS = tuple(range(0xE0B0, 0xE0C0))
@@ -84,10 +86,10 @@ def cmap_signature(font):
     return signature
 
 
-def check_cmap_extensions(original, changed, check):
-    """Preserve every old mapping; add exactly the approved Powerline block."""
+def check_cmap_extensions(original, changed, check, symbols):
+    """Preserve all mappings, including the upstream empty Oblique U+1D3D."""
     before, after = original.getBestCmap(), changed.getBestCmap()
-    allowed = set(POWERLINE_CODEPOINTS)
+    allowed = (set(POWERLINE_CODEPOINTS) | {0x1D3D} | symbols) - before.keys()
     check(all(after.get(cp) == glyph for cp, glyph in before.items()),
           'An existing best-cmap mapping was removed or changed.')
     additions = set(after) - set(before)
@@ -106,6 +108,107 @@ def check_cmap_extensions(original, changed, check):
         expected = allowed if old.isUnicode() else set()
         check(extras == expected, f'Unexpected added cmap entries in subtable {key}: {sorted(extras)}')
     return additions
+
+
+def check_ballot_boxes(font, source, check):
+    """The frame is shared. The donor's check and cross may only translate."""
+    cmap = font.getBestCmap()
+    frame = outline(font,cmap[0x2610])[0]
+    for ch in BALLOT_BOXES:
+        n = cmap[ord(ch)]
+        xy,ends,flags = outline(font,n)
+        old,old_ends,old_flags = outline(source,source.getBestCmap()[ord(ch)])
+        check(ends == old_ends and flags == old_flags and xy[:12] == frame,
+              f'Inconsistent checkbox contours in {ch}.')
+        check(font['hmtx'][n] == (1233,120), f'Inconsistent bearings in {ch}.')
+        for contour,box in ((xy[:8],(120,32,1113,1025)), (xy[8:12],(195,107,1038,950))):
+            xs,ys = zip(*contour)
+            check((min(xs),min(ys),max(xs),max(ys)) == box, f'Wrong border in {ch}.')
+        if ch != '☐':
+            moves = {(x-u,y-v) for (x,y),(u,v) in zip(xy[12:],old[12:])}
+            xs,ys = zip(*xy[12:])
+            check(len(moves)==1 and abs(min(xs)+max(xs)-1233)<=1 and
+                  abs(min(ys)+max(ys)-1057)<=1, f'Distorted or displaced mark in {ch}.')
+
+
+def check_status_symbols(source_root, original, changed, bold, italic, check):
+    """Check each added symbol against the matching upright source."""
+    if not italic:
+        check_ballot_boxes(changed,original,check)
+        return set()
+    filename = 'DejaVuSansMono-Bold.ttf' if bold else 'DejaVuSansMono.ttf'
+    with TTFont(source_root/filename) as donor:
+        check_ballot_boxes(changed,donor,check)
+        src = donor.getBestCmap()
+        new = changed.getBestCmap()
+        added = (src.keys()-original.getBestCmap().keys()) & set(range(0x2600,0x27C0))
+        for cp in sorted(added):
+            n = src[cp]
+            if chr(cp) in BALLOT_BOXES:
+                check(new.get(cp) == n, f'Wrong glyph mapped to U+{cp:04X}.')
+                continue
+            check(new.get(cp) == n and outline(changed,n) == outline(donor,n)
+                  and changed['hmtx'][n] == donor['hmtx'][n],
+                  f'U+{cp:04X} differs from the matching upright.')
+    return added
+
+
+def check_mark_layout(original, changed, italic, check):
+    cmap = changed.getBestCmap()
+    marks = {cmap[cp] for cp in range(0x300,0x370) if cp in cmap}
+    expected = original['GDEF'].table.GlyphClassDef.classDefs.copy()
+    expected.update(dict.fromkeys(marks,3))
+    check(changed['GDEF'].table.GlyphClassDef.classDefs == expected,
+          'Unexpected change to glyph classes.')
+    layout = changed['GPOS'].table
+    new = layout.LookupList.Lookup
+    old = original['GPOS'].table.LookupList.Lookup
+    for i,lookup in enumerate(old):
+        if not italic and i in (6,7):
+            # The original Latin mark anchors take precedence. The old
+            # advance correction is replaced by mark-to-mark positioning.
+            if i == 6:
+                check(new[i].SubTable[:len(lookup.SubTable)] == lookup.SubTable,
+                      'Existing Latin anchors changed.')
+            continue
+        check(new[i] == lookup, f'Unrelated GPOS lookup {i} changed.')
+    features = layout.FeatureList.FeatureRecord
+    scripts = {rec.ScriptTag:rec.Script for rec in layout.ScriptList.ScriptRecord}
+    for script in ('latn','cyrl','grek','DFLT'):
+        ids = scripts[script].DefaultLangSys.FeatureIndex
+        active = {i for j in ids for i in features[j].Feature.LookupListIndex}
+        check(any(new[i].LookupType == 6 for i in active),
+              f'Missing stacking anchors for {script}.')
+        check(any(set(st.MarkCoverage.glyphs) == marks and
+                  all(cmap[ord(c)] in st.BaseCoverage.glyphs for c in 'xAθπ1')
+                  for i in active if new[i].LookupType == 4 for st in new[i].SubTable),
+              f'Incomplete combining mark coverage for {script}.')
+
+
+def check_blocks(original, changed, check):
+    cmap = changed.getBestCmap()
+    top, bottom = changed['hhea'].ascent, changed['hhea'].descent
+    step = (top-bottom)/8
+    for cp in range(0x2580,0x25A0):
+        n = cmap[cp]
+        g = changed['glyf'][n]
+        old = original['glyf'][n]
+        check((g.xMin,g.xMax) == (old.xMin,old.xMax), f'Changed block width for {chr(cp)}.')
+        if 0x2591 <= cp <= 0x2593:
+            check((g.yMin,g.yMax)==(bottom,top), f'Wrong shading height for {chr(cp)}.')
+            continue
+        lo,hi = bottom-96,top+96
+        if cp in (0x2580,0x2598,0x259D):
+            lo = bottom+4*step
+        elif cp == 0x2594:
+            lo = top-step
+        elif 0x2581 <= cp <= 0x2587:
+            hi = bottom+(cp-0x2580)*step
+        elif cp in (0x2596,0x2597):
+            hi = bottom+4*step
+        check((g.yMin,g.yMax)==(lo,hi), f'Incorrect block height or join for {chr(cp)}.')
+        xy = g.getCoordinates(changed['glyf'])[0]
+        check(all(y in (lo,hi,bottom+4*step) for x,y in xy), f'Uneven block step for {chr(cp)}.')
 
 
 def horizontal_bar_center(face, char, outer_arms=False):
@@ -150,6 +253,43 @@ def check_code_glyphs(font, check):
     def glyph(ch):
         return font['glyf'][cmap[ord(ch)]]
 
+    for cp,n in cmap.items():
+        if not font['glyf'][n].numberOfContours:
+            check(unicodedata.category(chr(cp)) in ('Zs','Cf') or cp==0xFFFC,
+                  f'Unexpected empty glyph U+{cp:04X}.')
+    for ch,primary in [('∣','|'),('∕','/'),('‐','-'),('‑','-'),('\u00ad','-')]:
+        check(outline(font,cmap[ord(ch)]) == outline(font,cmap[ord(primary)]),
+              f'{ch} does not match {primary}.')
+    for ch in '‖¦':
+        check((glyph(ch).yMin,glyph(ch).yMax)==(glyph('|').yMin,glyph('|').yMax),
+              f'Vertical span differs for {ch}.')
+    for ch in '⌈⌉⌊⌋⁅⁆⟦⟧':
+        g = glyph(ch)
+        check((g.yMin,g.yMax)==(glyph('[').yMin,glyph('[').yMax),
+              f'Mismatched bracket height for {ch}.')
+        if italic:
+            edge = lambda level: min(x for x,y in g.coordinates if y == level)
+            # A floor/ceiling has only one arm. Check the outside stem.
+            if ch in '⌉⌋':
+                edge = lambda level: max(x for x,y in g.coordinates if y == level)
+            check(350 <= edge(g.yMax)-edge(g.yMin) <= 360,
+                  f'Wrong bracket slant in {ch}.')
+    for ch,count in {'⇴':3,'ᴽ':2}.items():
+        check(glyph(ch).numberOfContours == count,f'Missing contour in {ch}.')
+    check((glyph('ᴽ').yMin,glyph('ᴽ').yMax)==(glyph('ᴼ').yMin,glyph('ᵁ').yMax),
+          'Superscript OU is out of line with O and U.')
+    for ch,base in zip('≮≯≰≱≨≩≴≵≸≹⋦⋧','<>≤≥≦≧≲≳≶≷≲≳'):
+        check(glyph(ch).numberOfContours == glyph(base).numberOfContours+1,
+              f'Missing negation stroke in {ch}.')
+    for ch in '↦↤⇠⇢⇤⇥⟵⟶⟷':
+        g = glyph(ch)
+        check((g.yMin+g.yMax)/2 == (643 if bold else 642),
+              f'Extended arrow {ch} misses the math axis.')
+        if ch in '↦↤⇠⇢⇤⇥':
+            check(.80 < (g.yMax-g.yMin)/(glyph('→').yMax-glyph('→').yMin) < .92,
+                  f'Wrong head size for {ch}.')
+    for ch in '⇦⇩⇨⇪⌫⌦⌧⏎⎋⏏':
+        check(glyph(ch).yMin+glyph(ch).yMax == 1492,f'Off-centre shortcut {ch}.')
     for ch in 'Ww':
         g = glyph(ch)
         top = [x for x, y in g.coordinates if y == g.yMax]
@@ -175,11 +315,7 @@ def check_code_glyphs(font, check):
           'Backtick must be centred at cap height.')
     check(glyph('|').yMin == glyph('{').yMin and glyph('|').yMax == 1565,
           'ASCII pipe should end at the brace bottom.')
-    g = glyph('%')
-    margin = 108 if italic else 64
-    check(g.numberOfContours == 5 and g.xMin >= margin and 1233-g.xMax >= margin,
-          'Insufficient clearance around the percent rings.')
-    for ch in '≤≥±∓⋅∙':
+    for ch in '≤≥±∓⋅∙∈∉∊∋∌∍':
         g = glyph(ch)
         check(abs((g.yMin+g.yMax)/2-(643 if bold else 642)) <= 1,
               f'Operator {ch} is off the math axis.')
@@ -194,7 +330,7 @@ def check_code_glyphs(font, check):
                 if italic and ch != '∓':
                     foot = max(x for x,y in lower if y == g.yMin)
                     check(foot <= (1012 if bold else 1064), f'Too little space in {ch}X.')
-    for ch in ARROWS + SHORTCUTS + OPERATORS:
+    for ch in ARROWS + SHORTCUTS + OPERATORS + ORIGINAL_SIGNS:
         g = glyph(ch)
         check(0 <= g.xMin < g.xMax <= 1233, f'{ch} exceeds a single cell.')
         check(font['hmtx'][cmap[ord(ch)]][0] == 1233, f'Wrong symbol advance for {ch}.')
@@ -249,6 +385,89 @@ def render_line(path, text, size):
     return canvas, face.getlength(text)
 
 
+def check_spacing(face, original_face, font, check, targets):
+    """Measure actual ink, not just italic overhangs in bounding boxes."""
+    cmap = font.getBestCmap()
+    upm = font['head'].unitsPerEm
+    advance = font['hmtx']['space'][0]
+    face.set_pixel_sizes(0, upm)
+    original_face.set_pixel_sizes(0, upm)
+    flags = freetype.FT_LOAD_RENDER | freetype.FT_LOAD_NO_HINTING
+    threshold = bytes([0]*128 + [255]*128)
+    cache = {}
+
+    def bitmap(ch, raster=face):
+        key = (ch,raster)
+        if key not in cache:
+            raster.load_char(ch,flags)
+            slot = raster.glyph
+            b = slot.bitmap
+            data = string_at(b._FT_Bitmap.buffer,b.pitch*b.rows).translate(threshold)
+            mask = Image.frombytes('L',(b.width,b.rows),data,'raw','L',b.pitch)
+            cache[key] = (slot.bitmap_left, -slot.bitmap_top,
+                          mask.convert('1',dither=Image.Dither.NONE))
+        return cache[key]
+
+    boxes = {}
+    for cp,n in cmap.items():
+        g = font['glyf'][n]
+        if g.numberOfContours:
+            x = font['hmtx'][n][1]
+            boxes[chr(cp)] = (x,g.yMin,x+g.xMax-g.xMin,g.yMax)
+
+    def overlap(a,b):
+        x0,y0,x1,y1 = boxes[a]
+        u0,v0,u1,v1 = boxes[b]
+        if x1 <= u0+advance or y0 >= v1 or y1 <= v0:
+            return None
+        l,t,m = bitmap(a)
+        r,u,n = bitmap(b)
+        r += advance
+        left,top = max(l,r),max(t,u)
+        end,bottom = min(l+m.width,r+n.width),min(t+m.height,u+n.height)
+        if left>=end or top>=bottom:
+            return None
+        first = m.crop((left-l,top-t,end-l,bottom-t))
+        second = n.crop((left-r,top-u,end-r,bottom-u))
+        common = ImageChops.logical_and(first,second)
+        if common.getbbox():
+            return left,top,common
+
+    def source_overlap(a,b,left,top,common):
+        # DejaVu's full-width signs touch some oblique neighbours. Every
+        # overlapping pixel must already be shared by both source glyphs.
+        if a not in ORIGINAL_SIGNS and b not in ORIGINAL_SIGNS:
+            return False
+        for ch,offset in ((a,0),(b,advance)):
+            if not original_face.get_char_index(ord(ch)):
+                return False
+            x,y,mask = bitmap(ch,original_face)
+            l,t = left-x-offset,top-y
+            area = mask.crop((l,t,l+common.width,t+common.height))
+            if ImageChops.logical_and(common,ImageChops.invert(area)).getbbox():
+                return False
+        return True
+
+    ascii_chars = ''.join(map(chr,range(33,127)))
+    letters = [ch for ch in boxes if unicodedata.category(ch).startswith('L')
+               and unicodedata.bidirectional(ch)=='L']
+    pool = sorted(set(ascii_chars+targets))
+    inherited, unexpected = [], []
+    for a in pool:
+        for b in pool:
+            hit = overlap(a,b)
+            if hit:
+                pairs = inherited if source_overlap(a,b,*hit) else unexpected
+                pairs.append(a+b)
+    tails = [ch for ch in letters if overlap('_',ch)]
+    check(not unexpected, f'Unexpected overlaps in edited and ASCII glyphs: {unexpected}')
+    check(not tails, f'Letters colliding with underscore: {tails}')
+    return {'ascii_pairs':len(ascii_chars)**2, 'all_tested_pairs':len(pool)**2,
+            'collisions':sorted(inherited+unexpected), 'inherited_sign_collisions':inherited,
+            'unexpected_collisions':unexpected,
+            'underscore_ltr_letters':len(letters), 'underscore_collisions':tails}
+
+
 def check_hinting(face, font, check):
     """Exercise the native TT interpreter, including grid fitting and both cutoffs."""
     cmap = font.getBestCmap()
@@ -257,7 +476,7 @@ def check_hinting(face, font, check):
     order = font.getGlyphOrder()
     lengths = [len(programs(font,n)) for n in order]
     check(font['maxp'].maxSizeOfInstructions >= max(lengths), 'maxp understates instruction length.')
-    for ch in ''.join(map(chr,range(33,127))) + ARROWS + SHORTCUTS + '≤≥±∓⋅':
+    for ch in ''.join(map(chr,range(33,127))) + ARROWS + SHORTCUTS + '≤≥±∓⋅‰‱':
         check(bool(programs(font,cmap[ord(ch)])), f'Missing local hints on {ch!r}.')
 
     def levels(ch):
@@ -276,6 +495,11 @@ def check_hinting(face, font, check):
             except freetype.FT_Exception as exc:
                 check(False, f'Invalid hints for {name} at {size}px: {exc}')
                 return {'tested_glyph_sizes': attempted}
+        frames = []
+        for ch in BALLOT_BOXES:
+            face.load_char(ch,flags)
+            frames.append(face.glyph.outline.points[:12])
+        check(frames[0] == frames[1] == frames[2], f'Unequal checkbox borders at {size}px.')
         if size < 8 or size > 40:
             for ch in 'Hae8_+↔':
                 face.load_char(ch, flags)
@@ -294,12 +518,33 @@ def check_hinting(face, font, check):
                 touched.add(ch)
         plus = levels('+')
         axis = plus[1]+plus[2]  # twice the centre, in F26.6
-        for ch in '-−=':
+        for ch in '≈≠≡⋯⋅':
+            ys = levels(ch)
+            check(abs(ys[0]+ys[-1]-axis)<=1, f'{ch} misses the plus axis at {size}px.')
+        bars = levels('≡')
+        check(len(bars)==6 and bars[2:4]==plus[1:3] and
+              min(bars[2]-bars[1],bars[4]-bars[3])>=64,
+              f'Crowded triple bars at {size}px.')
+        check(levels('.')==levels('…')==levels(':')[:2] and
+              levels(',')==levels('‚')==levels(';')[:3] and
+              levels(':')[-2:]==levels(';')[-2:],
+              f'Inconsistent punctuation at {size}px.')
+        for ch in '.:…!?':
+            ys = levels(ch)
+            check(ys[0]==0 and (ch not in ':!?' or ys[2]-ys[1]>=64),
+                  f'Displaced or crowded dot in {ch} at {size}px.')
+        for ch in '-−=\u00ad‐‑‒–—―':
             bars = levels(ch)
             check(len(bars) == (4 if ch == '=' else 2) and not any(y%64 for y in bars)
                   and bars[0]+bars[-1] == axis, f'Off-grid or misaligned {ch} at {size}px.')
-        for ch in '←→↔⇐⇒⇔':
+        for ch in '←→↔⇐⇒⇔↤↦⇠⇢⟵⟶⟷':
             check(axis//2 in levels(ch), f'Arrow {ch} misses the plus axis at {size}px.')
+        for ch in '⇤⇥':
+            ys = levels(ch)
+            check(abs(ys[0]+ys[-1]-axis) <= 2, f'Off-axis {ch} at {size}px.')
+        for ch in '∣‖¦':
+            ys = levels(ch)
+            check([ys[0],ys[-1]] == levels('|'), f'Inconsistent bars in {ch} at {size}px.')
         for ch in '≤≥±∓':
             face.load_char(ch, flags)
             outline = face.glyph.outline
@@ -319,7 +564,21 @@ def check_hinting(face, font, check):
             ys = [y for x,y in glyph.points]
             low,high = sorted((ys[:split],ys[split:]),key=min)
             check(min(high)-max(low)>=64, f'Dot touching {ch} at {size}px.')
-        check(min(levels('%')) == 0, f'Percent sign has drifted off the baseline at {size}px.')
+        for ch in ORIGINAL_SIGNS:
+            face.load_char(ch, freetype.FT_LOAD_NO_HINTING)
+            raw = face.glyph.outline.points
+            face.load_char(ch, flags)
+            fitted = face.glyph.outline.points
+            ends = [-1] + list(face.glyph.outline.contours)
+            top = max(y for x,y in fitted)
+            shift = top-max(y for x,y in raw)
+            # Only the two contours highest above the baseline may move.
+            spans = [range(a+1,b+1) for a,b in zip(ends,ends[1:])]
+            spans.sort(key=lambda span:min(raw[i][1] for i in span), reverse=True)
+            expected = [(x,y+shift if i in spans[0] or i in spans[1] else y)
+                        for i,(x,y) in enumerate(raw)]
+            check(top % 64 == 0 and fitted == expected,
+                  f'Grid fitting distorted the original {ch} at {size}px.')
     check(touched == printable, f'No grid adjustment detected for {sorted(printable - touched)}.')
     return {'tested_glyph_sizes':attempted,'ppem':[sizes.start,sizes.stop-1],
             'active_printable_ascii':len(touched),
@@ -361,12 +620,21 @@ def validate_style(root, source_root, row, font_dir):
     original = TTFont(source, checkChecksums=2, lazy=False)
     changed = TTFont(target, checkChecksums=2, lazy=False)
     ocmap, ncmap = original.getBestCmap(), changed.getBestCmap()
-    target_chars = TARGET_CHARACTERS + ('ypj\\' if italic else '')
+    target_chars = TARGET_CHARACTERS + ',;‚;' + BALLOT_BOXES
+    if italic:
+        target_chars += OBLIQUE + '\\' + (BOLD_OBLIQUE if bold else '') + '.:…\'"“”„‟ˮ꞉'
+    if not italic and not bold:
+        target_chars += '𝚆𝚠'
     if not bold or italic:
-        target_chars += '/'
+        target_chars += '/∕'
     if not bold and not italic:
         target_chars += '\\'
-    targets = {ocmap[ord(c)] for c in target_chars + FRAME_CHARACTERS}
+    targets = {ocmap[ord(c)] for c in target_chars + FRAME_CHARACTERS if ord(c) in ocmap}
+    blocks = {ocmap[cp] for cp in range(0x2580,0x25A0)}
+    targets.update(blocks)
+    # Exercise the source signs at every size and in spacing checks, while
+    # keeping them out of the set of outlines that must change.
+    target_chars += ORIGINAL_SIGNS
     original_order = original.getGlyphOrder()
     changed_order = changed.getGlyphOrder()
     original_names = set(original_order)
@@ -377,14 +645,14 @@ def validate_style(root, source_root, row, font_dir):
         if not ok:
             errors.append(message)
 
-    added_codepoints = check_cmap_extensions(original, changed, check)
+    symbols = check_status_symbols(source_root,original,changed,bold,italic,check)
+    added_codepoints = check_cmap_extensions(original,changed,check,symbols)
     check(original_names.issubset(changed_names), 'Original glyph names were removed.')
     check(changed_order[:len(original_order)] == original_order, 'Original glyph IDs/order changed.')
     encoded_new = {ncmap[cp] for cp in added_codepoints}
     check(set(added) & set(ncmap.values()) == encoded_new,
-          'A new glyph is encoded outside the approved Powerline codepoints.')
-    check(len(encoded_new) == len(POWERLINE_CODEPOINTS),
-          'Powerline codepoints do not each have a distinct glyph.')
+          'Undeclared addition to the encoded glyphs.')
+    check(len(encoded_new) == len(added_codepoints), 'Added codepoints must have distinct glyphs.')
     check(original['head'].unitsPerEm == changed['head'].unitsPerEm, 'Units per em changed.')
 
     changed_outlines, changed_programs, changed_advances, changed_lsb = [], [], [], []
@@ -418,7 +686,7 @@ def validate_style(root, source_root, row, font_dir):
                 dependencies.append(dependent)
 
     check(set(changed_outlines) == targets,
-          f'Unexpected set of changed outlines: {changed_outlines}')
+          f'Unexpected outline differences: {sorted(set(changed_outlines) ^ targets)}')
     source_code = {programs(original,n) for n in original_order} - {b''}
     reused = [n for n in changed_order if programs(changed,n) in source_code]
     check(not reused, f'Found original TrueType bytecode in {reused[:10]}')
@@ -430,8 +698,19 @@ def validate_style(root, source_root, row, font_dir):
     check(not (set(changed_lsb) - targets),
           f'Sidebearings changed outside target glyphs: {sorted(set(changed_lsb) - targets)}')
     for dependency in dependencies:
-        check(dependency['outline_preserved'],
-              f'Dependent glyph changed: {dependency["glyph"]}')
+        gn = dependency['glyph']
+        if gn not in targets:
+            check(dependency['outline_preserved'],f'Unrelated dependent glyph changed: {gn}')
+        elif gn not in {'uni203E','underscoredbl'}:
+            # The only repositioned components are the upper block pieces.
+            old = [p.getComponentInfo() for p in original['glyf'][gn].components]
+            expected = [('grave.original' if n == 'grave' else n, t) for n,t in old]
+            if gn in blocks:
+                step = (changed['hhea'].ascent-changed['hhea'].descent)//8
+                offset = (7 if gn == ocmap[0x2594] else 4)*step+96
+                expected = [(n,(*t[:5],offset if t[5] else 0)) for n,t in old]
+            new = [p.getComponentInfo() for p in changed['glyf'][gn].components]
+            check(expected == new, f'{gn} no longer follows its edited base and mark offsets.')
 
     global_tables = {}
     for tag in ('fpgm', 'prep', 'cvt ', 'gasp', 'GDEF', 'GPOS', 'GSUB'):
@@ -439,11 +718,13 @@ def validate_style(root, source_root, row, font_dir):
         after = changed.getTableData(tag) if tag in changed else None
         same = before == after
         global_tables[tag] = {'preserved': same, 'sha256': hashlib.sha256(after).hexdigest() if after is not None else None}
-        if tag in ('GDEF','GPOS','GSUB'):
+        if tag == 'GSUB':
             check(same, f'Original layout table {tag!r} changed.')
         else:
             check(after and not same, f'Expected a new {tag!r} table.')
 
+    check_mark_layout(original,changed,italic,check)
+    check_blocks(original,changed,check)
     old_metrics, new_metrics = line_metrics(original), line_metrics(changed)
     increase = total_height(new_metrics) / total_height(old_metrics) - 1
     check(0.075 <= increase <= 0.085,
@@ -456,9 +737,9 @@ def validate_style(root, source_root, row, font_dir):
         top, bottom, _ = new_metrics['hhea']
         expected = []
         for x, y in old_points:
-            if y == -512 and char in '╭╮│├┤':
+            if y == -512:
                 y = bottom - 96
-            elif y == 1921 and char in '╰╯│├┤':
+            elif y == 1921:
                 y = top + 96
             expected.append((x, y))
         check(outline(changed, gn) == (tuple(expected), ends, flags),
@@ -568,8 +849,9 @@ def validate_style(root, source_root, row, font_dir):
 
     character_results = {}
     for ch in target_chars:
-        glyph_name = ocmap[ord(ch)]
-        b0, b1 = bounds(original, glyph_name), bounds(changed, glyph_name)
+        glyph_name = ncmap[ord(ch)]
+        b0 = bounds(original,glyph_name) if glyph_name in original_names else None
+        b1 = bounds(changed, glyph_name)
         check(b1 is not None, f'Target {ch!r} has no outline.')
         if b1:
             check(changed['hmtx'][glyph_name][1] == b1[0], f'Target {ch!r} sidebearing differs from xMin.')
@@ -578,8 +860,10 @@ def validate_style(root, source_root, row, font_dir):
         character_results[ch] = {
             'codepoint': f'U+{ord(ch):04X}', 'glyph': glyph_name,
             'old_bbox': b0, 'new_bbox': b1,
-            'old_advance': original['hmtx'][glyph_name][0], 'new_advance': changed['hmtx'][glyph_name][0],
-            'old_instruction_bytes': len(programs(original,glyph_name)), 'new_instruction_bytes': len(programs(changed,glyph_name)),
+            'old_advance': original['hmtx'][glyph_name][0] if glyph_name in original_names else None,
+            'new_advance': changed['hmtx'][glyph_name][0],
+            'old_instruction_bytes': len(programs(original,glyph_name)) if glyph_name in original_names else None,
+            'new_instruction_bytes': len(programs(changed,glyph_name)),
             'other_codepoints_sharing_glyph': [f'U+{cp:04X}' for cp,n in ocmap.items() if n==glyph_name and cp!=ord(ch)],
         }
 
@@ -640,9 +924,12 @@ def validate_style(root, source_root, row, font_dir):
         'source_glyph_count': len(original_order), 'new_glyph_count': len(changed_order),
         'encoded_character_count': len(ncmap), 'ascii_count': sum(cp in ncmap for cp in range(32,127)),
         'added_unencoded_glyphs': [g for g in added if g not in encoded_new],
-        'added_powerline_glyphs': [g for g in added if g in encoded_new],
+        'added_powerline_glyphs': [ncmap[c] for c in POWERLINE_CODEPOINTS],
+        'added_upright_symbols': len(symbols),
+        'combining_marks': len(set(ncmap) & set(range(0x300,0x370))),
         'added_codepoints': [f'U+{cp:04X}' for cp in sorted(added_codepoints)],
         'hinting': check_hinting(face,changed,check),
+        'spacing': check_spacing(face,original_face,changed,check,target_chars),
         'effective_outline_changes': changed_outlines,
         'hint_program_changes': len(changed_programs), 'inherited_programs': reused,
         'advance_width_changes': changed_advances,
@@ -704,7 +991,7 @@ def main():
     data = {
         'passed': passed, 'family': FAMILY,
         'artifact_role':'Final TrueType fonts and matching four-face collection.',
-        'scope': 'Code glyphs, punctuation, operators, arrows, Mac shortcuts, seven prompt frame glyphs, 20 Powerline characters and approximately 8% larger default line height. Non-target outlines and original advances preserved.',
+        'scope': 'Letter families, punctuation, operators, arrows, shortcuts, solid frame joins, Powerline, superscript OU and custom hinting. Preserve non-target outlines and original advances.',
         'rendering_environment': 'FreeType / Pillow; does not exercise CoreText or DirectWrite.',
         'files': results, 'family_errors': family_errors,
     }
