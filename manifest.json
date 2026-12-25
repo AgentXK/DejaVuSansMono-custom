@@ -1,29 +1,26 @@
 {
-  "revision": "0.17",
+  "family": "DejaVu Code",
+  "revision": "0.18",
   "files": {
     "OFL.txt": {
       "size_bytes": 4607,
       "sha256": "a8d39720ec88dfe40b872e0fbfec9349a4ba5131798ff3dff07d49a96c18161c"
     },
-    "fonts/DejaVuSansMono-Bold.ttf": {
-      "size_bytes": 392352,
-      "sha256": "8466824ffab1c2f688ba0eddc2059cf913c13f4dd490ec24f73e7a2e820acf4a"
+    "fonts/DejaVuCode-Bold.ttf": {
+      "size_bytes": 392056,
+      "sha256": "8c5a17a066885df65a239ecdb7e75dcbcb70c110b9b3ef43965f41e85e1bf853"
     },
-    "fonts/DejaVuSansMono-BoldOblique.ttf": {
-      "size_bytes": 373560,
-      "sha256": "be7f720d90c477e4bc0cbffa09ba1e74412203f0d9184f35644455b5c046428b"
+    "fonts/DejaVuCode-BoldOblique.ttf": {
+      "size_bytes": 373288,
+      "sha256": "e34754dfafa38d6acb16c63a31fca7338403808b74dc8ef66caee89d361754f8"
     },
-    "fonts/DejaVuSansMono-Oblique.ttf": {
-      "size_bytes": 375068,
-      "sha256": "434f5eb9d90ba5020fc121b712d99dbc8ea4968fe3e64d174e9ff12e6213aff9"
+    "fonts/DejaVuCode-Oblique.ttf": {
+      "size_bytes": 374784,
+      "sha256": "a323a5a35cbc7851b81f9cc74252691f9cf4cd12bc5dcfa686806cd579f3e3cc"
     },
-    "fonts/DejaVuSansMono.ttc": {
-      "size_bytes": 1533456,
-      "sha256": "9997d076903fae9d768766bebba5a6102d55a4668b18db9ae82b2097b74fce39"
-    },
-    "fonts/DejaVuSansMono.ttf": {
-      "size_bytes": 397676,
-      "sha256": "45eb7a66a86c5437d1f9efb20ba84554d36238953c4542c1ad66bf3db5785069"
+    "fonts/DejaVuCode-Regular.ttf": {
+      "size_bytes": 397496,
+      "sha256": "f304b3b90461b975f0142783df679bbaae33fa185da81b358e8f4dba8f4aeaed"
     },
     "upstream/DejaVuSansMono-Bold.ttf": {
       "size_bytes": 334268,

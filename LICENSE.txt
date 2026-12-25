@@ -1,7 +1,6 @@
-DEJAVU SANS MONO — CUSTOM
+DEJAVU CODE
 
 Base: DejaVu Sans Mono 2.37
-Family name retained at user request: DejaVu Sans Mono
 Upstream project: https://dejavu-fonts.github.io/
 Upstream license: https://dejavu-fonts.github.io/License.html
 

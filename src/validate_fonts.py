@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the DejaVu Sans Mono family against an independent edit list."""
+"""Validate DejaVu Code against the upstream fonts and an independent edit list."""
 from __future__ import annotations
 
 import argparse
@@ -14,9 +14,9 @@ import sys
 import unicodedata
 
 import freetype
-from fontTools.ttLib import TTFont, TTCollection
+from fontTools.ttLib import TTFont
 from PIL import Image, ImageChops, ImageDraw, ImageFont
-from font_revision import VERSION_NAME
+from font_revision import FAMILY, FONT_REVISION, PROJECT_URL, VERSION_NAME
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,15 +33,14 @@ BOLD_OBLIQUE = 'XƒƥȜɠɲɸʃʝΧρχХբըẊẌῤῥ'
 TARGET_CHARACTERS = '_-*[]~Wwʍʎᴽ' + ARROWS + SHORTCUTS + OPERATORS + COMPANIONS + W_FORMS
 FRAME_CHARACTERS = ('│┃┌┍┎┏┐┑┒┓└┕┖┗┘┙┚┛├┝┞┟┠┡┢┣┤┥┦┧┨┩┪┫┬┭┮┯┰┱┲┳┴┵┶┷┸┹┺┻'
                     '┼┽┾┿╀╁╂╃╄╅╆╇╈╉╊╋║╒╓╔╕╖╗╘╙╚╛╜╝╞╟╠╡╢╣╤╥╦╧╨╩╪╫╬╭╮╯╰╵╷╹╻╽╿')
-FAMILY = 'DejaVu Sans Mono'
 POWERLINE_UTILITIES = tuple(range(0xE0A0, 0xE0A4))
 POWERLINE_SEPARATORS = tuple(range(0xE0B0, 0xE0C0))
 POWERLINE_CODEPOINTS = POWERLINE_UTILITIES + POWERLINE_SEPARATORS
 STYLES = (
-    ('Regular', 'DejaVuSansMono.ttf', {'Regular', 'Book'}, 400, False, False),
-    ('Oblique', 'DejaVuSansMono-Oblique.ttf', {'Oblique', 'Italic'}, 400, False, True),
-    ('Bold', 'DejaVuSansMono-Bold.ttf', {'Bold'}, 700, True, False),
-    ('BoldOblique', 'DejaVuSansMono-BoldOblique.ttf', {'Bold Oblique', 'Bold Italic'}, 700, True, True),
+    ('Regular', 'DejaVuSansMono.ttf', 'DejaVuCode-Regular.ttf', 400, False, False),
+    ('Oblique', 'DejaVuSansMono-Oblique.ttf', 'DejaVuCode-Oblique.ttf', 400, False, True),
+    ('Bold', 'DejaVuSansMono-Bold.ttf', 'DejaVuCode-Bold.ttf', 700, True, False),
+    ('Bold Oblique', 'DejaVuSansMono-BoldOblique.ttf', 'DejaVuCode-BoldOblique.ttf', 700, True, True),
 )
 
 
@@ -53,11 +52,11 @@ def name(font, name_id):
     return None
 
 
-def preserved_name_records(font):
-    """Identity entries remain exact; legal notices may gain an attribution."""
+def preserved_name_records(font, renamed_ids):
+    """Only family metadata, the description and appended notices may change."""
     return sorted((row.nameID, row.platformID, row.platEncID, row.langID,
                    row.toUnicode()) for row in font['name'].names
-                  if row.nameID not in {0, 5, 10, 13})
+                  if row.nameID not in renamed_ids and row.nameID not in {0, 10, 13})
 
 
 def programs(font, glyph_name):
@@ -586,37 +585,13 @@ def check_hinting(face, font, check):
             'max_instruction_bytes':max(lengths)}
 
 
-def check_collection(font_dir, errors):
-    """Require identical TrueType data and face order in the collection."""
-    path = font_dir/'DejaVuSansMono.ttc'
-    if not path.is_file():
-        errors.append(f'Missing collection {path.name}.')
-        return
-    with TTCollection(path) as collection:
-        if len(collection.fonts) != len(STYLES):
-            errors.append('Unexpected number of faces in collection.')
-            return
-        for embedded, (_, filename, *_) in zip(collection.fonts, STYLES):
-            with TTFont(font_dir/filename) as ttf:
-                if set(ttf.reader.keys()) != set(embedded.reader.keys()):
-                    errors.append(f'Table directory mismatch for {filename}.')
-                    continue
-                for tag in ttf.reader.keys():
-                    a,b = ttf.reader[tag],embedded.reader[tag]
-                    if tag == 'head':
-                        # checkSumAdjustment depends on the outer container.
-                        a,b = a[:8]+a[12:],b[:8]+b[12:]
-                    if a != b:
-                        errors.append(f'{filename} and collection differ in {tag!r}.')
-
-
 def validate_style(root, source_root, row, font_dir):
-    suffix, source_name, accepted_styles, expected_weight, bold, italic = row
-    target = font_dir / source_name
+    expected_style, source_name, output_name, expected_weight, bold, italic = row
+    target = font_dir / output_name
     source = source_root / source_name
     errors, warnings = [], []
     if not target.exists():
-        return {'style_file': suffix, 'file': str(target), 'errors': ['File is missing.']}
+        return {'style_file': expected_style, 'file': str(target), 'errors': ['File is missing.']}
     original = TTFont(source, checkChecksums=2, lazy=False)
     changed = TTFont(target, checkChecksums=2, lazy=False)
     ocmap, ncmap = original.getBestCmap(), changed.getBestCmap()
@@ -746,17 +721,22 @@ def validate_style(root, source_root, row, font_dir):
               f'Unexpected prompt frame geometry: {char}')
 
     family, style = name(changed, 1), name(changed, 2)
-    check(family == FAMILY, f'Unexpected family: {family!r}')
-    check(style in accepted_styles, f'Unexpected style: {style!r}')
-    check(name(changed, 5) == VERSION_NAME, 'Unexpected font version.')
-    names_preserved = preserved_name_records(original) == preserved_name_records(changed)
-    check(names_preserved, 'Original font name records changed outside revision fields and appended legal notices.')
-    name_identity_ids = (1, 2, 3, 4, 6, 16, 17, 18)
-    for name_id in name_identity_ids:
-        check(name(original, name_id) == name(changed, name_id),
-              f'Original identity nameID {name_id} changed.')
-    if name(changed, 16) is not None:
-        check(name(changed, 16) == FAMILY, 'Typographic family differs.')
+    ps_name = target.stem
+    expected_names = {
+        1: FAMILY, 2: expected_style, 3: f'{FONT_REVISION};{ps_name}',
+        4: f'{FAMILY} {expected_style}', 5: VERSION_NAME, 6: ps_name,
+        8: f'{FAMILY} project', 11: PROJECT_URL, 16: FAMILY, 17: expected_style,
+    }
+    for name_id, value in expected_names.items():
+        records = sorted((n.platformID, n.platEncID, n.langID, n.toUnicode())
+                         for n in changed['name'].names if n.nameID == name_id)
+        check(records == [(1, 0, 0, value), (3, 1, 0x409, value)],
+              f'Unexpected Mac or Windows nameID {name_id} for {output_name}.')
+    check(abs(changed['head'].fontRevision - float(FONT_REVISION)) < 1/65536,
+          'Unexpected font revision in head.')
+    names_preserved = (preserved_name_records(original, expected_names)
+                       == preserved_name_records(changed, expected_names))
+    check(names_preserved, 'Unexpected change to other original name records.')
     check(changed['OS/2'].usWeightClass == expected_weight, 'Unexpected weight class.')
     fs, ms = changed['OS/2'].fsSelection, changed['head'].macStyle
     check(bool(fs & 1) == italic and bool(fs & 32) == bold, 'OS/2 style flags differ from style.')
@@ -919,8 +899,8 @@ def validate_style(root, source_root, row, font_dir):
     result = {
         'file': str(target.relative_to(root)), 'source_file': str(source),
         'family': family, 'style': style, 'postscript_name': name(changed, 6),
-        'original_name_records_preserved_except_revision_and_legal_extensions': names_preserved,
-        'identity_names': {str(i): name(changed, i) for i in name_identity_ids},
+        'other_name_records_preserved': names_preserved,
+        'identity_names': {str(i): name(changed, i) for i in expected_names},
         'source_glyph_count': len(original_order), 'new_glyph_count': len(changed_order),
         'encoded_character_count': len(ncmap), 'ascii_count': sum(cp in ncmap for cp in range(32,127)),
         'added_unencoded_glyphs': [g for g in added if g not in encoded_new],
@@ -955,7 +935,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--source-dir', type=Path, help='Original fonts; defaults to the bundled upstream directory, then system DejaVu fonts.')
-    parser.add_argument('--font-dir', type=Path, help='Directory containing four TTFs and the TTC.')
+    parser.add_argument('--font-dir', type=Path, help='Directory containing the four DejaVu Code TTFs.')
     parser.add_argument('--report', type=Path)
     args = parser.parse_args()
     root = args.root.resolve()
@@ -969,7 +949,6 @@ def main():
     family_errors = []
     completed = [r for r in results if 'line_metrics_after' in r]
     if len(completed) == 4:
-        check_collection(font_dir, family_errors)
         metrics = [json.dumps(r['line_metrics_after'],sort_keys=True) for r in completed]
         if len(set(metrics)) != 1:
             family_errors.append('Four styles have different vertical line metrics.')
@@ -977,10 +956,10 @@ def main():
             family_errors.append('PostScript names are not unique.')
         # Separators are cell geometry, not slanted text. They should be the
         # same shapes in all weights and slants so status-bar joins are stable.
-        reference = TTFont(font_dir/STYLES[0][1])
+        reference = TTFont(font_dir/STYLES[0][2])
         rcmap = reference.getBestCmap()
         for row in STYLES[1:]:
-            current = TTFont(font_dir/row[1])
+            current = TTFont(font_dir/row[2])
             ccmap = current.getBestCmap()
             for cp in POWERLINE_SEPARATORS:
                 if cp in rcmap and cp in ccmap and outline(reference,rcmap[cp]) != outline(current,ccmap[cp]):
@@ -990,7 +969,7 @@ def main():
     passed = not family_errors and all(not r['errors'] for r in results)
     data = {
         'passed': passed, 'family': FAMILY,
-        'artifact_role':'Final TrueType fonts and matching four-face collection.',
+        'artifact_role':'Four standalone TrueType fonts.',
         'scope': 'Letter families, punctuation, operators, arrows, shortcuts, solid frame joins, Powerline, superscript OU and custom hinting. Preserve non-target outlines and original advances.',
         'rendering_environment': 'FreeType / Pillow; does not exercise CoreText or DirectWrite.',
         'files': results, 'family_errors': family_errors,

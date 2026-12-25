@@ -9,10 +9,10 @@ import hashlib
 import json
 from pathlib import Path
 from fontTools.misc.roundTools import otRound
-from fontTools.ttLib import TTFont, TTCollection
+from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphCoordinates
 from fontTools.ttLib.tables.ttProgram import Program
-from font_revision import FONT_REVISION, REVISION, VERSION_NAME
+from font_revision import FAMILY, FONT_REVISION, POSTSCRIPT_PREFIX, PROJECT_URL, REVISION, VERSION_NAME
 from code_glyphs import ARROWS, KEYS, KEY_COMPANIONS, operator_characters, refine_code_glyphs
 from related_letters import oblique_letters, refine_letters
 from related_symbols import SYMBOLS, punctuation_characters, refine_punctuation, refine_symbols
@@ -21,7 +21,6 @@ from powerline_glyphs import add_powerline, append_notice
 from text_layout import BALLOT_BOXES, add_status_symbols, attach_marks, fit_ballot_boxes, fit_blocks
 
 ROOT=Path(__file__).resolve().parents[1]
-FAMILY='DejaVu Sans Mono'
 TILDE_SOURCE=Path('upstream/Tilde-Source.json')
 TRACKED_GLYPHS={'underscore','hyphen','asterisk','bracketleft','bracketright','asciitilde'}
 STYLES=[
@@ -140,12 +139,28 @@ def extend_prompt_frame(font):
         glyph.program.fromBytecode(b'')
 
 
-def label_revision(font):
-    # The user explicitly requested the original family and filenames.
-    # Keep every original naming ID except version and descriptive revision text.
+def postscript_name(style):
+    return f"{POSTSCRIPT_PREFIX}-{style.replace(' ', '')}"
+
+
+def label_revision(font,style):
+    ps_name=postscript_name(style)
     values={
+        1:FAMILY,
+        2:style,
+        3:f'{FONT_REVISION};{ps_name}',
+        4:f'{FAMILY} {style}',
         5:VERSION_NAME,
-        10:f'DejaVu Sans Mono 2.37 modification {REVISION}: refined code letters, punctuation, operators, arrows and Mac shortcut symbols, lower, thinner text underline, ASCII tilde from Monotional 3.0, heavier underscore, longer hyphen aligned with plus, 15 percent larger asterisk, longer square-bracket arms, approximately 8 percent more default line height, 20 Powerline symbols. Independent TrueType grid fitting for text and code symbols.',
+        6:ps_name,
+        8:f'{FAMILY} project',
+        10:(f'{FAMILY} {REVISION} is an independent modification of DejaVu Sans Mono 2.37. '
+            'The original family was created by the DejaVu fonts team. Changes include '
+            'revised letters and code symbols, '
+            'the ASCII tilde from Monotional 3.0, 20 Powerline symbols, increased line '
+            'height and new TrueType hinting.'),
+        11:PROJECT_URL,
+        16:FAMILY,
+        17:style,
     }
     table=font['name']
     table.names=[n for n in table.names if n.nameID not in values]
@@ -294,11 +309,11 @@ def customize(source,style,bold,tilde_source,ofl):
             font['hmtx'][name]=(font['hmtx'][name][0],glyf[name].xMin)
     attach_marks(font,italic)
     hinted=apply_hinting(font)
-    label_revision(font)
+    label_revision(font,style)
     add_tilde_license(font,ofl)
-    font['head'].modified=3881030400  # 2026-12-25 08:00 UTC, reproducible builds
+    font['head'].modified=3881031900  # 2026-12-25 08:25 UTC, reproducible builds
     font.recalcTimestamp=False
-    target=ROOT/'fonts'/source.name
+    target=ROOT/'fonts'/f'{postscript_name(style)}.ttf'
     target.parent.mkdir(parents=True,exist_ok=True)
     font.save(target)
     after={name:describe_glyph(font,name) for name in sorted(changed | {'uni1D3D'})}
@@ -328,11 +343,7 @@ def main():
         result.append(item)
         print(json.dumps({'style':style,'file':item['file'],'bytes':item['size_bytes'],'metrics':item['metrics_after']}))
     files=[ROOT/item['file'] for item in result]
-    ttc=ROOT/'fonts'/'DejaVuSansMono.ttc'
-    with TTCollection() as family:
-        family.fonts=[TTFont(p,recalcTimestamp=False) for p in files]
-        family.save(ttc)
-    assets=[*files,ttc,ROOT/'OFL.txt',TILDE_SOURCE,Path('upstream/Powerline-Selected-Glyphs.json')]
+    assets=[*files,ROOT/'OFL.txt',TILDE_SOURCE,Path('upstream/Powerline-Selected-Glyphs.json')]
     assets.extend(sources/filename for _,filename,_ in STYLES)
     entries={}
     for p in assets:
@@ -340,7 +351,7 @@ def main():
         if p.is_relative_to(ROOT):
             entries[p.relative_to(ROOT).as_posix()]={'size_bytes':p.stat().st_size,
                                                    'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
-    (ROOT/'manifest.json').write_text(json.dumps({'revision':REVISION,'files':dict(sorted(entries.items()))},
+    (ROOT/'manifest.json').write_text(json.dumps({'family':FAMILY,'revision':REVISION,'files':dict(sorted(entries.items()))},
                                                   indent=2)+'\n',encoding='utf-8')
     (ROOT/'qa').mkdir(exist_ok=True)
     report={'family':FAMILY,'custom_version':REVISION,'base_version':'DejaVu 2.37',

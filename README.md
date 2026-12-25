@@ -1,12 +1,21 @@
-# DejaVu Sans Mono Custom
+# DejaVu Code
 
-基于 DejaVu Sans Mono 2.37 的定制等宽字体，当前版本为 **v0.17**。字体家族名仍为 `DejaVu Sans Mono`。
+DejaVu Code 是基于 DejaVu Sans Mono 2.37 独立修改的等宽字体，当前版本为 **v0.18**。
 
 ## 安装
 
-下载 [合集 DejaVuSansMono.ttc](fonts/DejaVuSansMono.ttc) 即可安装全部四种样式。升级时请先停用同名字体，安装后重新打开终端或编辑器。
+下载并安装以下四个 TTF 文件，终端和编辑器就能自动匹配常规、粗体和斜体样式。
 
-如需单独安装某一种样式，可选择 [Regular](fonts/DejaVuSansMono.ttf)、[Oblique](fonts/DejaVuSansMono-Oblique.ttf)、[Bold](fonts/DejaVuSansMono-Bold.ttf) 或 [Bold Oblique](fonts/DejaVuSansMono-BoldOblique.ttf)。无需重复安装合集和单独的 TTF。
+- [Regular](fonts/DejaVuCode-Regular.ttf)
+- [Bold](fonts/DejaVuCode-Bold.ttf)
+- [Oblique](fonts/DejaVuCode-Oblique.ttf)
+- [Bold Oblique](fonts/DejaVuCode-BoldOblique.ttf)
+
+从 v0.17 或更早的定制版升级时，请将应用中的字体名称改为 `DejaVu Code`。新版可以与原版 DejaVu Sans Mono 共存。Ghostty 的配置如下。
+
+```ini
+font-family = DejaVu Code
+```
 
 ## 字形与排版
 
@@ -50,7 +59,7 @@ python3.12 -m venv .fontenv
 .fontenv/bin/python src/validate_fonts.py
 ```
 
-[`upstream/`](upstream/) 提供原版字体与字形数据。构建会更新 [`fonts/`](fonts/) 中的四款 TTF、TTC 合集和根目录的 [`manifest.json`](manifest.json)。验证脚本检查 7～50 ppem 的全部字形、字宽、行高、指令和合集一致性，报告写入 `qa/`。
+[`upstream/`](upstream/) 提供原版字体与字形数据。构建会更新 [`fonts/`](fonts/) 中的四个 TTF 文件和根目录的 [`manifest.json`](manifest.json)。验证脚本检查四款字体的名称、样式、字宽、行高和指令，并在 7～50 ppem 下测试全部字形。报告写入 `qa/`。
 
 ## 来源与许可
 
